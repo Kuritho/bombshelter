@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+// src/App.js
+import React, { useState, useEffect, useRef } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 import './App.css';
@@ -13,14 +14,49 @@ function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const authInProgressRef = useRef(false);
+
+  // 🔒 When true, the auth listener is completely disabled.
+  //    Nothing — not signIn, not signOut, not token refresh —
+  //    can change the current user state.
+  const userLockedRef = useRef(false);
+
   useEffect(() => {
-    // Check current session
+    window.__setAuthInProgress = (val) => {
+      authInProgressRef.current = val;
+    };
+    window.__setSigningUp = window.__setAuthInProgress;
+
+    // 🔒 Lock controls exposed to hooks
+    window.__lockUser = () => {
+      userLockedRef.current = true;
+      console.log('🔒 User locked — auth listener disabled');
+    };
+    window.__unlockUser = () => {
+      userLockedRef.current = false;
+      console.log('🔓 User unlocked — auth listener enabled');
+    };
+
+    return () => {
+      delete window.__setAuthInProgress;
+      delete window.__setSigningUp;
+      delete window.__lockUser;
+      delete window.__unlockUser;
+    };
+  }, []);
+
+  useEffect(() => {
     const checkSession = async () => {
       try {
-        const { data: { session }, error } = await supabase.auth.getSession();
-        
+        const { data: { session } } = await supabase.auth.getSession();
+
         if (session && session.user) {
-          // Get user profile from database
+          if (!session.user.email_confirmed_at) {
+            console.warn('⚠️ Unverified email in session — signing out');
+            await supabase.auth.signOut();
+            return;
+          }
+
           const { data: userData, error: userError } = await supabase
             .from('users')
             .select('*')
@@ -44,13 +80,27 @@ function App() {
 
     checkSession();
 
-    // Set up auth state listener
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
-        console.log('Auth state changed:', event, session);
-        
+        // 🛑 1. Ignore during login flow
+        if (authInProgressRef.current) {
+          console.log('🚫 Ignoring auth event during login flow:', event);
+          return;
+        }
+
+        // 🛑 2. HARD LOCK — nothing gets through
+        if (userLockedRef.current) {
+          console.log('🔒 Ignoring auth event — user is locked:', event);
+          return;
+        }
+
         if (session && session.user) {
-          // Get user profile
+          if (!session.user.email_confirmed_at) {
+            console.warn('⚠️ Unverified — signing out');
+            await supabase.auth.signOut();
+            return;
+          }
+
           const { data: userData, error } = await supabase
             .from('users')
             .select('*')
@@ -65,7 +115,6 @@ function App() {
             localStorage.setItem('currentUser', JSON.stringify(userData));
           }
         } else {
-          // User signed out
           setIsAuthenticated(false);
           setUserRole(null);
           setCurrentUser(null);
@@ -75,9 +124,7 @@ function App() {
       }
     );
 
-    return () => {
-      subscription.unsubscribe();
-    };
+    return () => subscription.unsubscribe();
   }, []);
 
   const handleLogin = (role, userData) => {
@@ -89,6 +136,8 @@ function App() {
   };
 
   const handleLogout = async () => {
+    // Unlock before signing out, otherwise the listener ignores SIGNED_OUT
+    userLockedRef.current = false;
     await supabase.auth.signOut();
     setIsAuthenticated(false);
     setUserRole(null);
@@ -105,45 +154,45 @@ function App() {
     <Router>
       <div className="App">
         <Routes>
-          <Route 
-            path="/" 
+          <Route
+            path="/"
             element={
               !isAuthenticated ? (
                 <Login onLogin={handleLogin} />
               ) : (
                 <Navigate to={`/${userRole}`} />
               )
-            } 
+            }
           />
-          <Route 
-            path="/customer" 
+          <Route
+            path="/customer"
             element={
               isAuthenticated && userRole === 'customer' ? (
                 <CustomerDashboard user={currentUser} onLogout={handleLogout} />
               ) : (
                 <Navigate to="/" />
               )
-            } 
+            }
           />
-          <Route 
-            path="/employee" 
+          <Route
+            path="/employee"
             element={
               isAuthenticated && userRole === 'employee' ? (
                 <EmployeeDashboard user={currentUser} onLogout={handleLogout} />
               ) : (
                 <Navigate to="/" />
               )
-            } 
+            }
           />
-          <Route 
-            path="/owner" 
+          <Route
+            path="/owner"
             element={
               isAuthenticated && userRole === 'owner' ? (
                 <OwnerDashboard user={currentUser} onLogout={handleLogout} />
               ) : (
                 <Navigate to="/" />
               )
-            } 
+            }
           />
         </Routes>
       </div>

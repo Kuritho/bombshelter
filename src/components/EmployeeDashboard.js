@@ -1,14 +1,19 @@
-import React, { useState, useEffect } from 'react';
+// src/components/EmployeeDashboard.js
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createWorker } from 'tesseract.js';
 import { supabase } from '../supabaseClient';
-import { useOrders } from '../hooks/useSupabase';
+import { useOrders, useMenuItems, useCategories } from '../hooks/useSupabase';
+import { useSalesAnalytics } from '../hooks/useSalesAnalytics';
+import { initStorage, uploadImage as uploadImageUtil, testDirectBucketAccess } from '../utils/storage';
 import './EmployeeDashboard.css';
+import './EmployeePOS.css';
+import './SalesAnalyticsPanel.css';
 
-// Import logo
-import logo from '../assets/logo.jpg'; // If in src/assets/
-// OR if in public folder:
-// const logo = '/logo.png';
+import logo from '../assets/logo.jpg';
 
-// Icons
+// ============================================
+// ICONS
+// ============================================
 const BellIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
@@ -82,745 +87,1223 @@ const EditIcon = () => (
   </svg>
 );
 
+const WarningIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+    <line x1="12" y1="9" x2="12" y2="13"/>
+    <line x1="12" y1="17" x2="12.01" y2="17"/>
+  </svg>
+);
+
+const UploadIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+    <polyline points="17 8 12 3 7 8"/>
+    <line x1="12" y1="3" x2="12" y2="15"/>
+  </svg>
+);
+
+const MinusIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="5" y1="12" x2="19" y2="12"/>
+  </svg>
+);
+
+const PlusIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="12" y1="5" x2="12" y2="19"/>
+    <line x1="5" y1="12" x2="19" y2="12"/>
+  </svg>
+);
+
+const EyeIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+    <circle cx="12" cy="12" r="3"/>
+  </svg>
+);
+
+// ============================================
+// CONFIRMATION MODAL
+// ============================================
+function ConfirmModal({
+  isOpen, title, message, confirmText = 'Yes, Confirm', cancelText = 'No, Cancel',
+  onConfirm, onCancel, isLoading = false, variant = 'warning'
+}) {
+  if (!isOpen) return null;
+  return (
+    <div className="confirm-modal-overlay" onClick={onCancel}>
+      <div className={`confirm-modal-content confirm-modal-${variant}`} onClick={(e) => e.stopPropagation()}>
+        <div className="confirm-modal-icon"><WarningIcon /></div>
+        <h3 className="confirm-modal-title">{title}</h3>
+        <p className="confirm-modal-message">{message}</p>
+        <div className="confirm-modal-actions">
+          <button className="confirm-btn confirm-btn-no" onClick={onCancel} disabled={isLoading}>{cancelText}</button>
+          <button className={`confirm-btn confirm-btn-yes confirm-btn-yes-${variant}`} onClick={onConfirm} disabled={isLoading}>
+            {isLoading ? '⏳ Processing...' : confirmText}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================
+// OCR PARSER
+// ============================================
+const matchReference = (text) => {
+  if (!text) return '';
+  const cleaned = String(text)
+    .replace(/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b.*$/i, '')
+    .replace(/\b(?:AM|PM)\b.*$/i, '')
+    .trim();
+  const tokens = cleaned.split(/\s+/);
+  const tokenIsAlnumRef = (tok) => /^[A-Z0-9]{3,}$/i.test(tok.replace(/[^\w]/g, ''));
+
+  for (let start = 0; start < tokens.length; start++) {
+    let accumulated = '';
+    for (let j = start; j < Math.min(start + 5, tokens.length); j++) {
+      const raw = tokens[j].replace(/[^\w]/g, '');
+      if (!tokenIsAlnumRef(raw)) break;
+      accumulated += raw.toUpperCase();
+      if (accumulated.length === 12 && /[A-Z]/.test(accumulated) && /\d/.test(accumulated)) return accumulated;
+      if (accumulated.length > 12) break;
+    }
+  }
+  for (let start = 0; start < tokens.length; start++) {
+    let accumulated = '';
+    for (let j = start; j < Math.min(start + 5, tokens.length); j++) {
+      const raw = tokens[j].replace(/[^\w]/g, '');
+      if (!/^\d+$/.test(raw)) break;
+      accumulated += raw;
+      if (accumulated.length === 13) return accumulated;
+      if (accumulated.length > 13) break;
+    }
+  }
+  const compactUpper = cleaned.replace(/[^\w]/g, ' ').toUpperCase();
+  const mayaFallback = compactUpper.match(/\b[A-Z0-9]{12}\b/);
+  if (mayaFallback && /[A-Z]/.test(mayaFallback[0]) && /\d/.test(mayaFallback[0])) return mayaFallback[0];
+  const gcash13 = cleaned.match(/\d{13}/); if (gcash13) return gcash13[0];
+  const gcash12 = cleaned.match(/\d{12}/); if (gcash12) return gcash12[0];
+  return '';
+};
+
+const matchSender = (lines, compact) => {
+  const phoneFlexible = /(\+?63[\s-]?\d{3}[\s-]?\d{3}[\s-]?\d{4}|09\d{2}[\s-]?\d{3}[\s-]?\d{4})/i;
+  const numberLabels = /(?:account\s*(?:number|no\.?|#)|mobile\s*(?:number|no\.?|#)|phone\s*(?:number|no\.?|#)|contact\s*(?:number|no\.?|#)|sender|from|gcash|maya)\s*[:\-]?\s*/i;
+  for (let i = 0; i < lines.length; i++) {
+    if (!numberLabels.test(lines[i])) continue;
+    let candidate = lines[i].replace(numberLabels, '').trim();
+    if (!candidate && lines[i + 1]) candidate = lines[i + 1].trim();
+    const m = candidate.match(phoneFlexible);
+    if (m) return { value: m[1].replace(/\s{2,}/g, ' ').trim(), kind: 'phone' };
+  }
+  const globalPhone = compact.match(/(\+?63[\s-]?\d{3}[\s-]?\d{3}[\s-]?\d{4}|09\d{2}[\s-]?\d{3}[\s-]?\d{4})/);
+  if (globalPhone) return { value: globalPhone[1].replace(/\s{2,}/g, ' ').trim(), kind: 'phone' };
+
+  const nameLabel = /(?:^|\s|[-–])\s*(?:from|sender(?:\s*name)?|paid\s*by|sent\s*by)\s*[:\-]?\s*/i;
+  for (let i = 0; i < lines.length; i++) {
+    if (!nameLabel.test(lines[i])) continue;
+    let candidate = lines[i].replace(nameLabel, '').trim().replace(/[^A-Za-zÀ-ÿ\s.'\-]/g, '').trim();
+    if (candidate && candidate.length >= 3 && candidate.length <= 80 && /[A-Za-zÀ-ÿ]/.test(candidate)) {
+      return { value: candidate, kind: 'name' };
+    }
+  }
+  return { value: '', kind: 'unknown' };
+};
+
+const parsePaymentReceiptText = (rawText) => {
+  const normalized = String(rawText || '').replace(/\u00a0/g, ' ').replace(/[\t ]+/g, ' ').replace(/\r/g, '\n').replace(/\n{2,}/g, '\n').trim();
+  const lines = normalized.split('\n').map(l => l.trim()).filter(Boolean);
+  const compact = normalized.replace(/\n/g, ' ');
+
+  const labeledAmount = compact.match(/(?:amount(?:\s+(?:sent|paid|transferred|received))?|total\s+amount|amount\s+of|payment\s+amount|you\s+sent|sent\s+amount|sent\s+money)\s*[:\-]?\s*(?:PHP|₱|\bP\.?\s*)?\s*([0-9][0-9,]*(?:\.\d{1,2})?)/i);
+  const totalAmount = compact.match(/\btotal\s*[:\-]?\s*(?:PHP|₱|\bP\.?\s*)?\s*([0-9][0-9,]*(?:\.\d{1,2})?)/i);
+  const bareAmount = compact.match(/[–\-]\s*(?:PHP|₱|\bP\.?\s*)\s*([0-9][0-9,]*(?:\.\d{1,2})?)/);
+  const amountCandidate = labeledAmount || totalAmount || bareAmount;
+  let amount = null;
+  if (amountCandidate) {
+    const parsed = Number(amountCandidate[1].replace(/,/g, ''));
+    if (Number.isFinite(parsed) && parsed > 0) amount = parsed;
+  }
+
+  let reference = '';
+  const refLabel = /(?:reference(?:\s*(?:id|number|no\.?|#))?|ref\.?\s*(?:number|no\.?|#)?|transaction\s*(?:id|number|no\.?|#)|txn\.?\s*(?:id|no\.?|#)|trace\s*(?:id|number|no\.?|#))/i;
+  for (let i = 0; i < lines.length && !reference; i++) {
+    if (!refLabel.test(lines[i])) continue;
+    let candidateText = lines[i].replace(refLabel, '').replace(/^[\s:#\-\.]+/, '').trim();
+    reference = matchReference(candidateText);
+    if (!reference && candidateText.length < 25 && i + 1 < lines.length) reference = matchReference(lines[i + 1]);
+  }
+  if (!reference) {
+    const mayaFallback = compact.replace(/[^\w]/g, ' ').toUpperCase().match(/\b[A-Z0-9]{12}\b/);
+    if (mayaFallback && /[A-Z]/.test(mayaFallback[0]) && /\d/.test(mayaFallback[0])) reference = mayaFallback[0];
+  }
+  if (!reference) { const g = compact.match(/\d{13}/); if (g) reference = g[0]; }
+
+  const sender = matchSender(lines, compact);
+
+  const dateRegex = /\b((?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)[a-z]*\s+\d{1,2}(?:,?\s+\d{4})?|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})\b/i;
+  let transactionDate = '';
+  const dm = normalized.match(dateRegex); if (dm) transactionDate = dm[1];
+
+  const timeRegex = /\b(\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|am|pm)?)\b/;
+  let transactionTime = '';
+  const tm = normalized.match(timeRegex); if (tm) transactionTime = tm[1];
+
+  return {
+    text: normalized, amount, reference,
+    accountNumber: sender.value, senderKind: sender.kind,
+    transactionDate, transactionTime
+  };
+};
+
+const recognizePaymentReceipt = async (worker, image) => {
+  const candidates = [];
+  for (const pageSegMode of ['6', '11']) {
+    try { if (worker.setParameters) await worker.setParameters({ tessedit_pageseg_mode: pageSegMode, tessedit_char_whitelist: '' }); } catch {}
+    const { data } = await worker.recognize(image);
+    const parsed = parsePaymentReceiptText(data?.text || '');
+    const score = [parsed.amount != null, !!parsed.reference, !!parsed.accountNumber].filter(Boolean).length * 1000 + Math.min(parsed.text.length, 999);
+    candidates.push({ parsed, score });
+  }
+  try {
+    if (worker.setParameters) await worker.setParameters({ tessedit_pageseg_mode: '6', tessedit_char_whitelist: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. ' });
+    const { data } = await worker.recognize(image);
+    const parsed = parsePaymentReceiptText(data?.text || '');
+    const score = [parsed.amount != null, !!parsed.reference, !!parsed.accountNumber].filter(Boolean).length * 1000 + Math.min(parsed.text.length, 999) + 500;
+    candidates.push({ parsed, score });
+  } catch {}
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates[0]?.parsed || parsePaymentReceiptText('');
+};
+
+// ============================================
+// ROBUST RECEIPT URL FINDER
+// ============================================
+const getReceiptUrl = (order) => {
+  if (!order) return null;
+  const knownFields = [
+    'payment_proof_url', 'payment_receipt_url', 'receipt_url', 'payment_proof',
+    'proof_of_payment', 'proof_of_payment_url', 'payment_proof_image',
+    'payment_proof_image_url', 'payment_image', 'payment_image_url',
+    'payment_screenshot', 'payment_screenshot_url', 'receipt_image',
+    'receipt_image_url', 'proof_image', 'proof_image_url', 'slip_url',
+    'payment_slip', 'payment_slip_url', 'gcash_receipt', 'gcash_receipt_url',
+    'maya_receipt', 'maya_receipt_url', 'screenshot_url', 'image_url', 'proof_url',
+  ];
+  for (const field of knownFields) {
+    const val = order[field];
+    if (val && typeof val === 'string' && val.trim()) return val.trim();
+  }
+  const nested = order.payments || order.payment || order.order_payment;
+  if (nested && typeof nested === 'object') {
+    const nestedUrl = getReceiptUrl(nested);
+    if (nestedUrl) return nestedUrl;
+  }
+  try {
+    for (const key of Object.keys(order)) {
+      const lower = key.toLowerCase();
+      if ((lower.includes('proof') || lower.includes('receipt') || lower.includes('screenshot') || lower.includes('slip'))
+        && typeof order[key] === 'string' && order[key].trim()) {
+        return order[key].trim();
+      }
+    }
+  } catch {}
+  return null;
+};
+
+// ============================================
+// SALES ANALYTICS PANEL
+// ============================================
+function SalesAnalyticsPanel() {
+  const { daily, monthly, yearly, byDay, byMonth, byYear, loading, error, refetch } = useSalesAnalytics();
+  const [view, setView] = useState('month');
+
+  const fmt = (n) =>
+    `₱${Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+  if (loading) return <div className="sales-analytics-loading">Loading sales data…</div>;
+  if (error) return <div className="sales-analytics-error">⚠️ {error}</div>;
+
+  const cards = [
+    { label: 'Today', icon: '📅', data: daily },
+    { label: 'This Month', icon: '🗓️', data: monthly },
+    { label: 'This Year', icon: '📈', data: yearly },
+  ];
+
+  const breakdown = view === 'day' ? byDay : view === 'year' ? byYear : byMonth;
+  const viewLabel = view === 'day' ? 'Daily Breakdown' : view === 'year' ? 'Yearly Breakdown' : 'Monthly Breakdown';
+
+  return (
+    <div className="sales-analytics-panel">
+      <div className="sales-panel-header">
+        <h2>💰 Sales Analytics</h2>
+        <button className="btn-refresh-sales" onClick={refetch}>🔄 Refresh</button>
+      </div>
+
+      <div className="sales-summary-cards">
+        {cards.map((c) => (
+          <div key={c.label} className="sales-card">
+            <div className="sales-card-icon">{c.icon}</div>
+            <div className="sales-card-label">{c.label}</div>
+            <div className="sales-card-total">{fmt(c.data.total)}</div>
+            <div className="sales-card-meta">
+              <span>{c.data.orderCount} orders</span>
+              <span>·</span>
+              <span>{c.data.itemsSold} items</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="sales-breakdown-toggle">
+        {['day', 'month', 'year'].map((v) => (
+          <button key={v} className={`breakdown-tab ${view === v ? 'active' : ''}`} onClick={() => setView(v)}>
+            {v === 'day' ? 'Daily' : v === 'month' ? 'Monthly' : 'Yearly'}
+          </button>
+        ))}
+      </div>
+
+      <div className="sales-breakdown">
+        <h3>{viewLabel}</h3>
+        {breakdown.length === 0 ? (
+          <p className="sales-empty">No sales recorded yet.</p>
+        ) : (
+          <div className="sales-table">
+            <div className="sales-table-header">
+              <span>Period</span><span>Orders</span><span>Items</span><span>Total</span>
+            </div>
+            {breakdown.slice(0, 30).map((row) => (
+              <div key={row.key} className="sales-table-row">
+                <span className="sales-period">{row.key}</span>
+                <span>{row.orderCount}</span>
+                <span>{row.itemsSold}</span>
+                <span className="sales-total">{fmt(row.total)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ============================================
+// MAIN COMPONENT
+// ============================================
 function EmployeeDashboard({ user, onLogout }) {
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [ocrLoadingOrderId, setOcrLoadingOrderId] = useState(null);
   const [notification, setNotification] = useState(null);
   const [notificationType, setNotificationType] = useState('info');
   const [activeTab, setActiveTab] = useState('orders');
-  
-  // Profile state
-  const [profile, setProfile] = useState({
-    name: user?.name || '',
-    email: user?.email || '',
-  });
-  const [passwordData, setPasswordData] = useState({
-    currentPassword: '',
-    newPassword: '',
-    confirmPassword: '',
-  });
+
+  const { items: menuItems, loading: menuLoading, refetch: refetchMenuItems } = useMenuItems();
+  const { categories, loading: categoriesLoading } = useCategories();
+  const { orders, updateOrderStatus, updatePaymentStatus, refresh: refreshOrders } = useOrders();
+
+  // ---- POS state ----
+  const [posCart, setPosCart] = useState([]);
+  const [posOrderType, setPosOrderType] = useState('dine-in');
+  const [posPaymentMethod, setPosPaymentMethod] = useState('cash');
+  const [posWalkInName, setPosWalkInName] = useState('');
+  const [posCategory, setPosCategory] = useState('all');
+  const [posSearch, setPosSearch] = useState('');
+  const [posSubmitting, setPosSubmitting] = useState(false);
+  const [posLastOrder, setPosLastOrder] = useState(null);
+
+  // ---- Add Product state ----
+  const [uploadForm, setUploadForm] = useState({ name: '', category_id: '', price: '', description: '', is_available: true });
+  const [selectedImage, setSelectedImage] = useState(null);
+  const [imagePreview, setImagePreview] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [bucketExists, setBucketExists] = useState(false);
+  const [storageInitialized, setStorageInitialized] = useState(false);
+  const [storageError, setStorageError] = useState(null);
+  const { addMenuItem } = useMenuItems();
+
+  const [profile, setProfile] = useState({ name: user?.name || '', email: user?.email || '' });
+  const [passwordData, setPasswordData] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileSuccess, setProfileSuccess] = useState('');
   const [profileError, setProfileError] = useState('');
   const [isEditingProfile, setIsEditingProfile] = useState(false);
-  
-  const { orders, updateOrderStatus, updatePaymentStatus, refresh } = useOrders();
 
-  // Real-time subscription for new orders
+  // ---- Order Review Modal state ----
+  const [reviewOrder, setReviewOrder] = useState(null);
+  const [reviewOcr, setReviewOcr] = useState(null);
+  const [reviewOcrRunning, setReviewOcrRunning] = useState(false);
+  const [reviewOcrRaw, setReviewOcrRaw] = useState('');
+  const [reviewOcrError, setReviewOcrError] = useState('');
+  const [receiptViewerUrl, setReceiptViewerUrl] = useState(null);
+  const [reviewActionLoading, setReviewActionLoading] = useState(false);
+  const [reviewStatusMsg, setReviewStatusMsg] = useState(null);
+
+  const ocrWorkerRef = useRef(null);
+
+  const [confirmModal, setConfirmModal] = useState({
+    isOpen: false, title: '', message: '', confirmText: 'Yes, Confirm', cancelText: 'No, Cancel',
+    onConfirm: null, variant: 'warning', isLoading: false
+  });
+
+  const openConfirm = ({ title, message, confirmText, cancelText, onConfirm, variant = 'warning' }) => {
+    setConfirmModal({ isOpen: true, title, message, confirmText: confirmText || 'Yes, Confirm', cancelText: cancelText || 'No, Cancel', onConfirm, variant, isLoading: false });
+  };
+  const closeConfirm = () => setConfirmModal(prev => ({ ...prev, isOpen: false, onConfirm: null, isLoading: false }));
+
+  // ---- POS totals ----
+  const posSubtotal = useMemo(() => posCart.reduce((s, i) => s + i.price * i.qty, 0), [posCart]);
+  const posTotal = posSubtotal;
+  const posItemCount = useMemo(() => posCart.reduce((s, i) => s + i.qty, 0), [posCart]);
+
+  // ---- POS filters ----
+  const posVisibleItems = useMemo(() => {
+    const q = posSearch.trim().toLowerCase();
+    return menuItems.filter(item => {
+      if (item.is_available === false) return false;
+      if (posCategory !== 'all' && item.category?.slug !== posCategory) return false;
+      if (q && !item.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [menuItems, posCategory, posSearch]);
+
+  const posGroupedItems = useMemo(() => {
+    const groups = [];
+    categories.forEach(cat => {
+      const items = posVisibleItems.filter(i => i.category_id === cat.id);
+      if (items.length > 0) groups.push({ category: cat, items });
+    });
+    const orphans = posVisibleItems.filter(i => !categories.some(c => c.id === i.category_id));
+    if (orphans.length) groups.push({ category: { id: 'uncategorized', name: 'Uncategorized', slug: 'uncategorized', icon: '📦', color: '#9ca3af' }, items: orphans });
+    return groups;
+  }, [posVisibleItems, categories]);
+
+  // ---- Notification helper ----
+  const showNotification = (msg, type = 'info') => {
+    setNotification(msg);
+    setNotificationType(type);
+    setTimeout(() => setNotification(null), 3500);
+  };
+
+  // ---- POS handlers ----
+  const posAddItem = (item) => {
+    setPosCart(prev => {
+      const found = prev.find(p => p.id === item.id);
+      if (found) return prev.map(p => p.id === item.id ? { ...p, qty: p.qty + 1 } : p);
+      return [...prev, { id: item.id, name: item.name, price: Number(item.price), qty: 1, image_url: item.image_url }];
+    });
+  };
+
+  const posIncrement = (id) => {
+    setPosCart(prev => prev.map(p => p.id === id ? { ...p, qty: p.qty + 1 } : p));
+  };
+
+  const posDecrement = (id) => {
+    setPosCart(prev => prev.map(p => p.id === id ? { ...p, qty: p.qty - 1 } : p).filter(p => p.qty > 0));
+  };
+
+  const posRemove = (id) => setPosCart(prev => prev.filter(p => p.id !== id));
+
+  const posClear = () => {
+    openConfirm({
+      title: 'Clear POS Cart?',
+      message: `Remove all ${posItemCount} item(s) from the POS cart?`,
+      confirmText: 'Yes, Clear', cancelText: 'No, Keep', variant: 'danger',
+      onConfirm: () => { closeConfirm(); setPosCart([]); setPosWalkInName(''); setPosLastOrder(null); }
+    });
+  };
+
+  const posCheckout = async () => {
+    if (posCart.length === 0) { showNotification('POS cart is empty', 'error'); return; }
+    setPosSubmitting(true);
+    try {
+      const orderData = {
+        customer_id: null,
+        status: 'completed',
+        payment_status: posPaymentMethod === 'cash' ? 'confirmed' : 'unverified',
+        payment_method: posPaymentMethod,
+        total_amount: posTotal,
+        order_type: posOrderType,
+        walk_in_name: posWalkInName.trim() || null,
+        created_by_employee: user?.id || null,
+      };
+      const { data: newOrder, error: orderError } = await supabase
+        .from('orders')
+        .insert([orderData])
+        .select()
+        .single();
+      if (orderError) throw orderError;
+
+      const orderItems = posCart.map(item => ({
+        order_id: newOrder.id,
+        menu_item_id: item.id,
+        quantity: item.qty,
+        price_at_time: item.price,
+      }));
+      const { error: itemsError } = await supabase.from('order_items').insert(orderItems);
+      if (itemsError) throw itemsError;
+
+      setPosLastOrder(newOrder);
+      setPosCart([]);
+      setPosWalkInName('');
+      await refreshOrders();
+      showNotification(`✅ POS order created: #${newOrder.order_number || newOrder.id.slice(0, 8)}`, 'success');
+    } catch (err) {
+      console.error(err);
+      showNotification('❌ POS checkout failed: ' + err.message, 'error');
+    } finally {
+      setPosSubmitting(false);
+    }
+  };
+
+  // ---- Add Product handlers ----
   useEffect(() => {
-    const subscription = supabase
-      .channel('orders-channel')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'orders'
-        },
-        (payload) => {
-          setNotificationType('success');
-          setNotification(`📦 New Order Received from ${payload.new.users?.name || 'Customer'}`);
-          refresh();
-          setTimeout(() => setNotification(null), 5000);
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'orders',
-          filter: 'status=eq.pending'
-        },
-        () => {
-          refresh();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, [refresh]);
-
-  // Profile Update Functions
-  const handleProfileUpdate = async (e) => {
-    e.preventDefault();
-    setProfileLoading(true);
-    setProfileError('');
-    setProfileSuccess('');
-
-    try {
-      const { error: updateError } = await supabase
-        .from('users')
-        .update({ name: profile.name })
-        .eq('id', user.id);
-
-      if (updateError) throw updateError;
-
-      setProfileSuccess('✅ Profile updated successfully!');
-      setIsEditingProfile(false);
-      
-      user.name = profile.name;
-      
-      setTimeout(() => setProfileSuccess(''), 3000);
-    } catch (err) {
-      console.error('Profile update error:', err);
-      setProfileError(err.message || 'Failed to update profile');
-    } finally {
-      setProfileLoading(false);
-    }
-  };
-
-  const handlePasswordUpdate = async (e) => {
-    e.preventDefault();
-    setProfileLoading(true);
-    setProfileError('');
-    setProfileSuccess('');
-
-    if (passwordData.newPassword !== passwordData.confirmPassword) {
-      setProfileError('New passwords do not match');
-      setProfileLoading(false);
-      return;
-    }
-
-    if (passwordData.newPassword.length < 6) {
-      setProfileError('New password must be at least 6 characters');
-      setProfileLoading(false);
-      return;
-    }
-
-    try {
-      const { error: passwordError } = await supabase.auth.updateUser({
-        password: passwordData.newPassword
-      });
-
-      if (passwordError) throw passwordError;
-
-      setProfileSuccess('✅ Password updated successfully!');
-      setPasswordData({
-        currentPassword: '',
-        newPassword: '',
-        confirmPassword: '',
-      });
-      
-      setTimeout(() => setProfileSuccess(''), 3000);
-    } catch (err) {
-      console.error('Password update error:', err);
-      setProfileError(err.message || 'Failed to update password');
-    } finally {
-      setProfileLoading(false);
-    }
-  };
-
-  const handleUpdatePaymentStatus = async (orderId, status) => {
-    try {
-      await updatePaymentStatus(orderId, status);
-      if (selectedOrder && selectedOrder.id === orderId) {
-        setSelectedOrder({ ...selectedOrder, payment_status: status });
+    (async () => {
+      try {
+        await initStorage();
+        setStorageInitialized(true);
+        const hasAccess = await testDirectBucketAccess();
+        setBucketExists(hasAccess);
+      } catch (err) {
+        setStorageError(err.message);
       }
-      refresh();
-      
-      setNotificationType('info');
-      setNotification(`💳 Payment status updated to: ${status}`);
-      setTimeout(() => setNotification(null), 3000);
-    } catch (error) {
-      alert('Failed to update payment status');
+    })();
+  }, []);
+
+  const handleImageSelect = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { alert('Please select an image file'); return; }
+    if (file.size > 5 * 1024 * 1024) { alert('Image must be < 5MB'); return; }
+    if (imagePreview?.startsWith('blob:')) URL.revokeObjectURL(imagePreview);
+    setSelectedImage(file);
+    setImagePreview(URL.createObjectURL(file));
+  };
+
+  const handleAddProduct = async (e) => {
+    e.preventDefault();
+    if (!uploadForm.name.trim()) { alert('Product name is required'); return; }
+    if (!uploadForm.price || Number(uploadForm.price) <= 0) { alert('Valid price is required'); return; }
+    if (!uploadForm.category_id) { alert('Please choose a category'); return; }
+    if (!selectedImage) { alert('Please upload a product image'); return; }
+
+    setUploading(true);
+    setUploadProgress(10);
+    try {
+      setUploadProgress(35);
+      const imageUrl = await uploadImageUtil(selectedImage);
+      setUploadProgress(70);
+      await addMenuItem({
+        name: uploadForm.name.trim(),
+        category_id: uploadForm.category_id,
+        price: Number(uploadForm.price),
+        description: uploadForm.description.trim(),
+        image_url: imageUrl,
+        is_available: uploadForm.is_available,
+      });
+      setUploadProgress(100);
+      await refetchMenuItems();
+      showNotification('✅ Product added successfully!', 'success');
+      setUploadForm({ name: '', category_id: '', price: '', description: '', is_available: true });
+      setSelectedImage(null);
+      if (imagePreview?.startsWith('blob:')) URL.revokeObjectURL(imagePreview);
+      setImagePreview(null);
+      setActiveTab('pos');
+    } catch (err) {
+      console.error(err);
+      showNotification('❌ Failed to add product: ' + err.message, 'error');
+    } finally {
+      setUploading(false);
+      setTimeout(() => setUploadProgress(0), 800);
     }
   };
 
-  const handleUpdateOrderStatus = async (orderId, newStatus) => {
+  // ---- Order status handlers ----
+  const changeOrderStatus = async (orderId, newStatus) => {
     try {
       await updateOrderStatus(orderId, newStatus);
-      setSelectedOrder(null);
-      refresh();
-      
-      setNotificationType('success');
-      setNotification(`✅ Order status updated to: ${newStatus}`);
-      setTimeout(() => setNotification(null), 3000);
-    } catch (error) {
-      alert('Failed to update order status');
+      await refreshOrders();
+      showNotification(`✅ Order → ${newStatus}`, 'success');
+    } catch (err) {
+      showNotification('❌ ' + err.message, 'error');
     }
   };
 
-  const getOrderCount = (status) => {
-    return orders.filter(o => o.status === status).length;
+  const changePaymentStatus = async (orderId, newStatus) => {
+    try {
+      await updatePaymentStatus(orderId, newStatus);
+      await refreshOrders();
+      showNotification(`✅ Payment → ${newStatus}`, 'success');
+    } catch (err) {
+      showNotification('❌ ' + err.message, 'error');
+    }
   };
 
-  const renderOrderCard = (order) => (
-    <div key={order.id} className="order-card" onClick={() => setSelectedOrder(order)}>
-      <div className="order-card-header">
-        <span className="order-id">#{order.order_number || order.id.slice(0, 8)}</span>
-        <span className="order-time">{new Date(order.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-      </div>
-      <div className="customer-name">
-        <span className="customer-icon">👤</span>
-        {order.users?.name || 'Guest'}
-      </div>
-      <div className="order-items-preview">
-        {order.order_items?.slice(0, 3).map((item, idx) => (
-          <span key={idx} className="item-tag">
-            {item.quantity}x {item.menu_items?.name || 'Item'}
-          </span>
-        ))}
-        {order.order_items?.length > 3 && (
-          <span className="item-tag more">+{order.order_items.length - 3} more</span>
-        )}
-      </div>
-      <div className="order-card-footer">
-        <span className="order-total">₱{order.total_amount}</span>
-        <span className={`payment-status-badge ${order.payment_status}`}>
-          {order.payment_status === 'valid' && '✅ Verified'}
-          {order.payment_status === 'unverified' && '⏳ Pending'}
-          {order.payment_status === 'underpayment' && '⚠️ Underpaid'}
-          {order.payment_status === 'overpayment' && '⚠️ Overpaid'}
-        </span>
-      </div>
-    </div>
-  );
+  // ---- Review modal ----
+  const openReviewModal = async (order) => {
+    setReviewOrder(order);
+    setReviewStatusMsg(null);
+    setReviewOcrError('');
+    setReviewOcr(null);
+    setReviewOcrRaw('');
+    const receiptUrl = getReceiptUrl(order);
+    if (!receiptUrl) return;
 
-  return (
+    setReviewOcrRunning(true);
+    try {
+      if (!ocrWorkerRef.current) {
+        ocrWorkerRef.current = await createWorker('eng');
+      }
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.src = receiptUrl;
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = reject;
+      });
+      const result = await recognizePaymentReceipt(ocrWorkerRef.current, receiptUrl);
+      setReviewOcr(result);
+      setReviewOcrRaw(result.text || '');
+      setOcrLoadingOrderId(null);
+    } catch (err) {
+      console.error('Review OCR failed:', err);
+      setReviewOcrError(err.message || 'OCR failed. Review the screenshot manually.');
+    } finally {
+      setReviewOcrRunning(false);
+      setOcrLoadingOrderId(null);
+    }
+  };
+
+  const closeReviewModal = () => {
+    setReviewOrder(null);
+    setReviewOcr(null);
+    setReviewOcrRaw('');
+    setReviewOcrError('');
+    setReviewStatusMsg(null);
+  };
+
+  const approveReview = async () => {
+    if (!reviewOrder) return;
+    setReviewActionLoading(true);
+    try {
+      await changePaymentStatus(reviewOrder.id, 'confirmed');
+      await changeOrderStatus(reviewOrder.id, 'processing');
+      setReviewStatusMsg({ type: 'success', text: '✅ Payment confirmed & order now processing.' });
+      setTimeout(() => closeReviewModal(), 1200);
+    } catch (err) {
+      setReviewStatusMsg({ type: 'error', text: '❌ ' + err.message });
+    } finally {
+      setReviewActionLoading(false);
+    }
+  };
+
+  const rejectReview = async () => {
+    if (!reviewOrder) return;
+    setReviewActionLoading(true);
+    try {
+      await changePaymentStatus(reviewOrder.id, 'rejected');
+      await changeOrderStatus(reviewOrder.id, 'declined');
+      setReviewStatusMsg({ type: 'error', text: '❌ Payment rejected & order declined.' });
+      setTimeout(() => closeReviewModal(), 1200);
+    } catch (err) {
+      setReviewStatusMsg({ type: 'error', text: '❌ ' + err.message });
+    } finally {
+      setReviewActionLoading(false);
+    }
+  };
+
+  // ---- Profile ----
+  const handleProfileUpdate = (e) => {
+    e.preventDefault();
+    if (profile.name === user?.name) { alert('No changes to save.'); return; }
+    openConfirm({
+      title: 'Update Profile?',
+      message: `Change your name to "${profile.name}"?`,
+      confirmText: 'Yes, Update', cancelText: 'No, Cancel',
+      onConfirm: async () => {
+        closeConfirm(); setProfileLoading(true); setProfileError(''); setProfileSuccess('');
+        try {
+          const { error } = await supabase.from('users').update({ name: profile.name }).eq('id', user.id);
+          if (error) throw error;
+          setProfileSuccess('✅ Profile updated');
+          setIsEditingProfile(false);
+          user.name = profile.name;
+          setTimeout(() => setProfileSuccess(''), 3000);
+        } catch (err) { setProfileError(err.message); }
+        finally { setProfileLoading(false); }
+      }
+    });
+  };
+
+  const handlePasswordUpdate = (e) => {
+    e.preventDefault();
+    setProfileError(''); setProfileSuccess('');
+    if (passwordData.newPassword !== passwordData.confirmPassword) { setProfileError('Passwords do not match'); return; }
+    if (passwordData.newPassword.length < 6) { setProfileError('Password must be at least 6 chars'); return; }
+    openConfirm({
+      title: 'Change Password?', message: 'Change your password?',
+      confirmText: 'Yes, Change', cancelText: 'No, Cancel',
+      onConfirm: async () => {
+        closeConfirm(); setProfileLoading(true);
+        try {
+          const { error } = await supabase.auth.updateUser({ password: passwordData.newPassword });
+          if (error) throw error;
+          setProfileSuccess('✅ Password updated');
+          setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
+          setTimeout(() => setProfileSuccess(''), 3000);
+        } catch (err) { setProfileError(err.message); }
+        finally { setProfileLoading(false); }
+      }
+    });
+  };
+
+  const handleLogout = () => {
+    openConfirm({
+      title: 'Log Out?', message: 'Are you sure you want to log out?',
+      confirmText: 'Yes, Log Out', cancelText: 'No, Stay',
+      onConfirm: () => { closeConfirm(); onLogout(); }
+    });
+  };
+
+  if (menuLoading || categoriesLoading) {
+    return (
+      <div className="loading-screen">
+        <div className="loading-spinner"></div>
+        <p>Loading dashboard...</p>
+      </div>
+    );
+  }
+
+    return (
     <div className="employee-dashboard">
-      {/* Notification Toast */}
-      {notification && (
-        <div className={`notification-toast ${notificationType}`}>
-          <span className="notification-icon">
-            {notificationType === 'success' ? '✅' : notificationType === 'info' ? 'ℹ️' : '🔔'}
-          </span>
-          <span className="notification-message">{notification}</span>
-          <button className="notification-close" onClick={() => setNotification(null)}>×</button>
-        </div>
-      )}
-
       {/* Header */}
-      <header className="dashboard-header">
-        <div className="header-left">
-          <div className="brand-logo">
-            <img 
-              src={logo} 
-              alt="1of1 Coffee" 
-              className="brand-logo-image"
-            />
-            <div className="brand-text">
-              <h1>1of1 Coffee</h1>
-              <span className="brand-subtitle">Employee Portal</span>
-            </div>
+      <header className="employee-header">
+        <div className="employee-brand">
+          <img src={logo} alt="1of1 Coffee" className="employee-brand-logo" />
+          <div>
+            <h1>1of1 Coffee</h1>
+            <span className="employee-brand-sub">Employee Dashboard</span>
           </div>
         </div>
-        <div className="header-right">
-          <div className="user-info">
-            <span className="user-avatar">👤</span>
-            <span className="user-name">{user?.name || 'Staff'}</span>
+        <div className="employee-header-right">
+          <div className="employee-user">
+            <UserIcon />
+            <span>{user?.name || 'Employee'}</span>
           </div>
-          <button className="logout-btn" onClick={onLogout}>
+          <button className="logout-btn" onClick={handleLogout}>
             <LogOutIcon /> Logout
           </button>
         </div>
       </header>
 
-      {/* Navigation */}
-      <nav className="dashboard-nav">
-        <button 
-          className={`nav-tab ${activeTab === 'orders' ? 'active' : ''}`}
-          onClick={() => setActiveTab('orders')}
-        >
-          <OrdersIcon />
-          <span>Orders</span>
-          {orders.filter(o => o.status === 'pending').length > 0 && (
-            <span className="nav-badge">
-              {orders.filter(o => o.status === 'pending').length}
-            </span>
-          )}
+      {/* Nav */}
+      <nav className="employee-nav">
+        <button className={`nav-tab ${activeTab === 'orders' ? 'active' : ''}`} onClick={() => setActiveTab('orders')}>
+          <OrdersIcon /><span>Orders</span>
         </button>
-        <button 
-          className={`nav-tab ${activeTab === 'profile' ? 'active' : ''}`}
-          onClick={() => {
-            setActiveTab('profile');
-            setProfileError('');
-            setProfileSuccess('');
-          }}
-        >
-          <UserIcon />
-          <span>Profile</span>
+        <button className={`nav-tab ${activeTab === 'pos' ? 'active' : ''}`} onClick={() => setActiveTab('pos')}>
+          <PackageIcon /><span>POS</span>
+        </button>
+        <button className={`nav-tab ${activeTab === 'add-product' ? 'active' : ''}`} onClick={() => setActiveTab('add-product')}>
+          <UploadIcon /><span>Add Product</span>
+        </button>
+        <button className={`nav-tab ${activeTab === 'sales' ? 'active' : ''}`} onClick={() => setActiveTab('sales')}>
+          💰 <span>Sales</span>
+        </button>
+        <button className={`nav-tab ${activeTab === 'profile' ? 'active' : ''}`} onClick={() => setActiveTab('profile')}>
+          <UserIcon /><span>Profile</span>
         </button>
       </nav>
 
-      {/* Stats Overview */}
-      {activeTab === 'orders' && (
-        <>
-          <div className="stats-overview">
-            <div className="stat-card pending-stat">
-              <div className="stat-icon">⏳</div>
-              <div className="stat-info">
-                <span className="stat-number">{getOrderCount('pending')}</span>
-                <span className="stat-label">Pending</span>
-              </div>
-            </div>
-            <div className="stat-card preparing-stat">
-              <div className="stat-icon">📦</div>
-              <div className="stat-info">
-                <span className="stat-number">{getOrderCount('preparing')}</span>
-                <span className="stat-label">Preparing</span>
-              </div>
-            </div>
-            <div className="stat-card completed-stat">
-              <div className="stat-icon">✅</div>
-              <div className="stat-info">
-                <span className="stat-number">{getOrderCount('completed')}</span>
-                <span className="stat-label">Completed</span>
-              </div>
-            </div>
-            <div className="stat-card declined-stat">
-              <div className="stat-icon">❌</div>
-              <div className="stat-info">
-                <span className="stat-number">{getOrderCount('declined')}</span>
-                <span className="stat-label">Declined</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Kanban Board */}
-          <div className="kanban-board">
-            <div className="kanban-column">
-              <div className="column-header pending">
-                <span className="column-title">
-                  <ClockIcon /> Pending
-                </span>
-                <span className="order-count">{getOrderCount('pending')}</span>
-              </div>
-              <div className="column-content">
-                {orders.filter(o => o.status === 'pending').length === 0 ? (
-                  <div className="empty-column">
-                    <span className="empty-icon">✅</span>
-                    <p>No pending orders</p>
-                  </div>
-                ) : (
-                  orders.filter(o => o.status === 'pending').map(renderOrderCard)
-                )}
-              </div>
-            </div>
-
-            <div className="kanban-column">
-              <div className="column-header preparing">
-                <span className="column-title">
-                  <PackageIcon /> Preparing
-                </span>
-                <span className="order-count">{getOrderCount('preparing')}</span>
-              </div>
-              <div className="column-content">
-                {orders.filter(o => o.status === 'preparing').length === 0 ? (
-                  <div className="empty-column">
-                    <span className="empty-icon">📦</span>
-                    <p>No orders preparing</p>
-                  </div>
-                ) : (
-                  orders.filter(o => o.status === 'preparing').map(renderOrderCard)
-                )}
-              </div>
-            </div>
-
-            <div className="kanban-column">
-              <div className="column-header completed">
-                <span className="column-title">
-                  <CheckIcon /> Completed
-                </span>
-                <span className="order-count">{getOrderCount('completed')}</span>
-              </div>
-              <div className="column-content">
-                {orders.filter(o => o.status === 'completed').length === 0 ? (
-                  <div className="empty-column">
-                    <span className="empty-icon">📋</span>
-                    <p>No completed orders</p>
-                  </div>
-                ) : (
-                  orders.filter(o => o.status === 'completed').map(renderOrderCard)
-                )}
-              </div>
-            </div>
-
-            <div className="kanban-column">
-              <div className="column-header declined">
-                <span className="column-title">
-                  <XIcon /> Declined
-                </span>
-                <span className="order-count">{getOrderCount('declined')}</span>
-              </div>
-              <div className="column-content">
-                {orders.filter(o => o.status === 'declined').length === 0 ? (
-                  <div className="empty-column">
-                    <span className="empty-icon">👍</span>
-                    <p>No declined orders</p>
-                  </div>
-                ) : (
-                  orders.filter(o => o.status === 'declined').map(renderOrderCard)
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Order Details Modal */}
-          {selectedOrder && (
-            <div className="modal-overlay" onClick={() => setSelectedOrder(null)}>
-              <div className="modal-content" onClick={e => e.stopPropagation()}>
-                <div className="modal-header">
-                  <div className="modal-title">
-                    <span className="modal-icon">📋</span>
-                    <h2>Order Details</h2>
-                  </div>
-                  <button className="close-btn" onClick={() => setSelectedOrder(null)}>×</button>
-                </div>
-                
-                <div className="modal-body">
-                  <div className="modal-body-left">
-                    {/* Order Info */}
-                    <div className="detail-section">
-                      <div className="section-header">
-                        <span className="section-icon">📄</span>
-                        <h3>Order Information</h3>
-                      </div>
-                      <div className="detail-row">
-                        <span className="detail-label">Order #</span>
-                        <span className="detail-value">{selectedOrder.order_number || selectedOrder.id.slice(0, 8)}</span>
-                      </div>
-                      <div className="detail-row">
-                        <span className="detail-label">Status</span>
-                        <span className={`order-status-badge ${selectedOrder.status}`}>
-                          {selectedOrder.status}
-                        </span>
-                      </div>
-                      <div className="detail-row">
-                        <span className="detail-label">Payment</span>
-                        <span className={`payment-status-badge ${selectedOrder.payment_status}`}>
-                          {selectedOrder.payment_status}
-                        </span>
-                      </div>
-                      <div className="detail-row">
-                        <span className="detail-label">Order Type</span>
-                        <span className="detail-value">
-                          {selectedOrder.order_type === 'takeout' ? '📦 Takeout' : '🍽️ Dine In'}
-                        </span>
-                      </div>
-                      <div className="detail-row">
-                        <span className="detail-label">Customer</span>
-                        <span className="detail-value">
-                          <strong>{selectedOrder.users?.name || 'Guest'}</strong>
-                          {selectedOrder.users?.email && (
-                            <span style={{color: '#94a3b8', fontSize: '0.85rem', marginLeft: '0.5rem'}}>
-                              ({selectedOrder.users.email})
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                      <div className="detail-row">
-                        <span className="detail-label">Ordered</span>
-                        <span className="detail-value">{new Date(selectedOrder.created_at).toLocaleString()}</span>
-                      </div>
-                    </div>
-
-                    {/* Order Items */}
-                    <div className="detail-section">
-                      <div className="section-header">
-                        <span className="section-icon">🛍️</span>
-                        <h3>Order Items</h3>
-                      </div>
-                      {selectedOrder.order_items?.map((item, idx) => (
-                        <div key={idx} className="item-row">
-                          <span className="item-name">{item.quantity}x {item.menu_items?.name || 'Item'}</span>
-                          <span className="item-price">₱{item.price_at_time * item.quantity}</span>
-                        </div>
-                      ))}
-                      <div className="item-row total">
-                        <span>Total</span>
-                        <span>₱{selectedOrder.total_amount}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="modal-body-right">
-                    {/* Payment Proof */}
-                    <div className="detail-section">
-                      <div className="section-header">
-                        <span className="section-icon">💳</span>
-                        <h3>Payment Proof</h3>
-                      </div>
-                      {selectedOrder.proof_image_url ? (
-                        <div className="proof-container">
-                          <img src={selectedOrder.proof_image_url} alt="Payment Proof" className="proof-image" />
-                        </div>
-                      ) : (
-                        <div className="proof-placeholder">
-                          <span className="placeholder-icon">📷</span>
-                          <p>No payment proof uploaded</p>
-                        </div>
-                      )}
-                      
-                      <div className="payment-actions">
-                        <h4>Verify Payment</h4>
-                        <div className="action-buttons">
-                          <button 
-                            className="btn btn-valid" 
-                            onClick={() => handleUpdatePaymentStatus(selectedOrder.id, 'valid')}
-                          >
-                            ✅ Valid
-                          </button>
-                          <button 
-                            className="btn btn-under" 
-                            onClick={() => handleUpdatePaymentStatus(selectedOrder.id, 'underpayment')}
-                          >
-                            ⚠️ Underpaid
-                          </button>
-                          <button 
-                            className="btn btn-over" 
-                            onClick={() => handleUpdatePaymentStatus(selectedOrder.id, 'overpayment')}
-                          >
-                            ⚠️ Overpaid
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Order Actions */}
-                    <div className="detail-section actions-section">
-                      <div className="section-header">
-                        <span className="section-icon">⚡</span>
-                        <h3>Order Actions</h3>
-                      </div>
-                      {selectedOrder.status === 'pending' && (
-                        <>
-                          <div className="action-warning">
-                            {selectedOrder.payment_status !== 'valid' && (
-                              <p className="warning-text">⚠️ Payment must be verified as Valid before preparing.</p>
-                            )}
-                          </div>
-                          <div className="order-actions">
-                            <button 
-                              className="btn btn-primary"
-                              disabled={selectedOrder.payment_status !== 'valid'}
-                              onClick={() => handleUpdateOrderStatus(selectedOrder.id, 'preparing')}
-                            >
-                              📦 Start Preparing
-                            </button>
-                            <button 
-                              className="btn btn-danger"
-                              onClick={() => {
-                                if (window.confirm("Are you sure you want to decline this order?")) {
-                                  handleUpdateOrderStatus(selectedOrder.id, 'declined');
-                                }
-                              }}
-                            >
-                              ❌ Decline Order
-                            </button>
-                          </div>
-                        </>
-                      )}
-                      {selectedOrder.status === 'preparing' && (
-                        <button 
-                          className="btn btn-success"
-                          onClick={() => handleUpdateOrderStatus(selectedOrder.id, 'completed')}
-                        >
-                          ✅ Mark as Completed
-                        </button>
-                      )}
-                      {selectedOrder.status === 'completed' && (
-                        <div className="status-message success">
-                          <span>✅</span>
-                          <p>This order is completed.</p>
-                        </div>
-                      )}
-                      {selectedOrder.status === 'declined' && (
-                        <div className="status-message error">
-                          <span>❌</span>
-                          <p>This order was declined.</p>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-        </>
+      {/* Notification */}
+      {notification && (
+        <div className={`employee-notification employee-notification-${notificationType}`}>
+          {notification}
+        </div>
       )}
 
-      {/* PROFILE TAB */}
+      {/* ============================================
+          ORDERS VIEW
+      ============================================ */}
+      {activeTab === 'orders' && (
+        <div className="employee-orders-view">
+          <div className="employee-orders-header">
+            <h2>Order Queue</h2>
+            <button className="btn btn-secondary btn-sm" onClick={refreshOrders}>🔄 Refresh</button>
+          </div>
+
+          {orders.length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-icon">📭</div>
+              <h3>No orders yet</h3>
+              <p>New orders will appear here.</p>
+            </div>
+          ) : (
+            <div className="employee-orders-list">
+              {orders.map(order => {
+                const receiptUrl = getReceiptUrl(order);
+                const itemCount = order.order_items?.reduce((s, i) => s + i.quantity, 0) || 0;
+                return (
+                  <div key={order.id} className="employee-order-card">
+                    <div className="employee-order-top">
+                      <div>
+                        <span className="employee-order-id">#{order.order_number || order.id.slice(0, 8)}</span>
+                        <span className="employee-order-date">
+                          {new Date(order.created_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
+                      <div className="employee-order-badges">
+                        <span className={`order-type-badge ${order.order_type || 'dine-in'}`}>
+                          {order.order_type === 'takeout' && '📦 Takeout'}
+                          {order.order_type === 'delivery' && '🛵 Delivery'}
+                          {(order.order_type === 'dine-in' || !order.order_type) && '🍽️ Dine In'}
+                        </span>
+                        <span className={`order-status ${order.status}`}>{order.status}</span>
+                        <span className={`payment-status-badge ${order.payment_status}`}>{order.payment_status}</span>
+                      </div>
+                    </div>
+
+                    <div className="employee-order-summary">
+                      <div className="summary-chips">
+                        <span className="item-count-chip">🛍️ {itemCount} items</span>
+                        {order.payment_method && (
+                          <span className={`payment-method-badge ${order.payment_method}`}>
+                            {order.payment_method === 'gcash' && '💙 GCash'}
+                            {order.payment_method === 'paymaya' && '💚 PayMaya'}
+                            {order.payment_method === 'cash' && '💵 Cash'}
+                          </span>
+                        )}
+                      </div>
+                      <div className="summary-total">
+                        <span className="total-label">Total</span>
+                        <span className="total-value">₱{Number(order.total_amount).toFixed(2)}</span>
+                        {Number(order.delivery_fee) > 0 && (
+                          <div style={{ fontSize: '0.72rem', color: '#6b7280' }}>
+                            (incl. ₱{Number(order.delivery_fee).toFixed(2)} delivery)
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {order.order_type === 'delivery' && (
+                      <div className="delivery-info-block">
+                        <strong>Delivery:</strong> {order.delivery_address || '—'}
+                        {order.delivery_distance_km && <span> · {order.delivery_distance_km} km</span>}
+                      </div>
+                    )}
+
+                    <div className="employee-order-items">
+                      {order.order_items?.map((item, idx) => (
+                        <div key={idx} className="employee-order-item-line">
+                          <span>{item.menu_items?.name || 'Item'}</span>
+                          <span>×{item.quantity}</span>
+                          <span>₱{(Number(item.price_at_time) * item.quantity).toFixed(2)}</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="employee-order-actions">
+                      {receiptUrl && (
+                        <button className="btn-view-receipt" onClick={() => { setReceiptViewerUrl(receiptUrl); openReviewModal(order); }}>
+                          <EyeIcon /> Review Payment
+                        </button>
+                      )}
+                      {order.status === 'pending' && (
+                        <button className="btn-action btn-preparing" onClick={() => changeOrderStatus(order.id, 'preparing')}>
+                          <ClockIcon /> Start Preparing
+                        </button>
+                      )}
+                      {order.status === 'preparing' && (
+                        <button className="btn-action btn-processing" onClick={() => changeOrderStatus(order.id, 'processing')}>
+                          <PackageIcon /> Mark Processing
+                        </button>
+                      )}
+                      {order.status === 'processing' && (
+                        <button className="btn-action btn-complete" onClick={() => changeOrderStatus(order.id, 'completed')}>
+                          <CheckIcon /> Mark Completed
+                        </button>
+                      )}
+                      {(order.status === 'pending' || order.status === 'preparing') && (
+                        <button className="btn-action btn-cancel" onClick={() => {
+                          openConfirm({
+                            title: 'Cancel Order?',
+                            message: `Cancel order #${order.order_number || order.id.slice(0, 8)}?`,
+                            confirmText: 'Yes, Cancel', cancelText: 'No', variant: 'danger',
+                            onConfirm: async () => {
+                              closeConfirm();
+                              await changeOrderStatus(order.id, 'cancelled');
+                            }
+                          });
+                        }}>
+                          <XIcon /> Cancel
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ============================================
+          POS VIEW
+      ============================================ */}
+      {activeTab === 'pos' && (
+        <div className="employee-pos-view">
+          <div className="pos-layout">
+            {/* Left: items */}
+            <div className="pos-items-panel">
+              <div className="pos-toolbar">
+                <input
+                  type="text"
+                  className="pos-search"
+                  placeholder="Search menu..."
+                  value={posSearch}
+                  onChange={(e) => setPosSearch(e.target.value)}
+                />
+                <select className="pos-category-select" value={posCategory} onChange={(e) => setPosCategory(e.target.value)}>
+                  <option value="all">All Categories</option>
+                  {categories.map(c => (
+                    <option key={c.id} value={c.slug}>{c.icon} {c.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              {posGroupedItems.length === 0 ? (
+                <div className="empty-state"><p>No items match your filter.</p></div>
+              ) : (
+                posGroupedItems.map(group => (
+                  <div key={group.category.id} className="pos-category-group">
+                    <h4 className="pos-category-heading">{group.category.icon} {group.category.name}</h4>
+                    <div className="pos-items-grid">
+                      {group.items.map(item => (
+                        <button key={item.id} className="pos-item-card" onClick={() => posAddItem(item)}>
+                          <img src={item.image_url} alt={item.name} className="pos-item-image" />
+                          <div className="pos-item-name">{item.name}</div>
+                          <div className="pos-item-price">₱{item.price}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Right: cart */}
+            <div className="pos-cart-panel">
+              <div className="pos-cart-header">
+                <h3>Current Order</h3>
+                {posCart.length > 0 && (
+                  <button className="pos-clear-btn" onClick={posClear}><XIcon /> Clear</button>
+                )}
+              </div>
+
+              <div className="pos-cart-inputs">
+                <input
+                  type="text"
+                  placeholder="Walk-in customer name (optional)"
+                  value={posWalkInName}
+                  onChange={(e) => setPosWalkInName(e.target.value)}
+                  className="pos-walkin-input"
+                />
+                <div className="pos-order-type">
+                  {['dine-in', 'takeout'].map(t => (
+                    <button key={t} className={`pos-type-btn ${posOrderType === t ? 'active' : ''}`} onClick={() => setPosOrderType(t)}>
+                      {t === 'dine-in' ? '🍽️ Dine In' : '📦 Takeout'}
+                    </button>
+                  ))}
+                </div>
+                <div className="pos-payment-method">
+                  {['cash', 'gcash', 'paymaya'].map(m => (
+                    <button key={m} className={`pos-pay-btn ${posPaymentMethod === m ? 'active' : ''}`} onClick={() => setPosPaymentMethod(m)}>
+                      {m === 'cash' ? '💵 Cash' : m === 'gcash' ? '💙 GCash' : '💚 PayMaya'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pos-cart-items">
+                {posCart.length === 0 ? (
+                  <p className="pos-empty">Tap menu items to add them here.</p>
+                ) : (
+                  posCart.map(item => (
+                    <div key={item.id} className="pos-cart-item">
+                      <div className="pos-cart-item-info">
+                        <span className="pos-cart-item-name">{item.name}</span>
+                        <span className="pos-cart-item-price">₱{item.price} each</span>
+                      </div>
+                      <div className="pos-cart-item-controls">
+                        <button className="pos-qty-btn" onClick={() => posDecrement(item.id)}><MinusIcon /></button>
+                        <span className="pos-qty-val">{item.qty}</span>
+                        <button className="pos-qty-btn" onClick={() => posIncrement(item.id)}><PlusIcon /></button>
+                        <button className="pos-remove-btn" onClick={() => posRemove(item.id)}><XIcon /></button>
+                      </div>
+                      <span className="pos-cart-item-total">₱{(item.price * item.qty).toFixed(2)}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="pos-cart-totals">
+                <div className="pos-total-row"><span>Subtotal</span><span>₱{posSubtotal.toFixed(2)}</span></div>
+                <div className="pos-total-row pos-grand-total"><span>Total</span><span>₱{posTotal.toFixed(2)}</span></div>
+              </div>
+
+              <button className="pos-checkout-btn" disabled={posCart.length === 0 || posSubmitting} onClick={posCheckout}>
+                {posSubmitting ? 'Processing...' : `Checkout (₱${posTotal.toFixed(2)})`}
+              </button>
+
+              {posLastOrder && (
+                <div className="pos-last-order">
+                  ✅ Last order: #{posLastOrder.order_number || posLastOrder.id.slice(0, 8)} — ₱{Number(posLastOrder.total_amount).toFixed(2)}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================
+          ADD PRODUCT VIEW
+      ============================================ */}
+      {activeTab === 'add-product' && (
+        <div className="employee-add-product-view">
+          <div className="add-product-form-card">
+            <h2>Add New Product</h2>
+
+            {storageError && (
+              <div className="form-warning">⚠️ Storage issue: {storageError}</div>
+            )}
+
+            <form onSubmit={handleAddProduct} className="add-product-form">
+              <div className="form-group">
+                <label>Product Name *</label>
+                <input type="text" value={uploadForm.name} onChange={(e) => setUploadForm({ ...uploadForm, name: e.target.value })} placeholder="e.g. Caramel Macchiato" required />
+              </div>
+
+              <div className="form-group">
+                <label>Category *</label>
+                <select value={uploadForm.category_id} onChange={(e) => setUploadForm({ ...uploadForm, category_id: e.target.value })} required>
+                  <option value="">— Select category —</option>
+                  {categories.map(c => (
+                    <option key={c.id} value={c.id}>{c.icon} {c.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label>Price (₱) *</label>
+                <input type="number" min="1" step="0.01" value={uploadForm.price} onChange={(e) => setUploadForm({ ...uploadForm, price: e.target.value })} placeholder="0.00" required />
+              </div>
+
+              <div className="form-group">
+                <label>Description</label>
+                <textarea value={uploadForm.description} onChange={(e) => setUploadForm({ ...uploadForm, description: e.target.value })} placeholder="Short description..." rows={3} />
+              </div>
+
+              <div className="form-group">
+                <label>Product Image *</label>
+                <input type="file" accept="image/*" onChange={handleImageSelect} className="file-input-hidden" id="product-image-input" />
+                <label htmlFor="product-image-input" className="image-upload-dropzone">
+                  {imagePreview ? (
+                    <img src={imagePreview} alt="Preview" className="image-preview" />
+                  ) : (
+                    <>
+                      <UploadIcon />
+                      <span>Click to upload image</span>
+                      <span className="upload-hint">JPG, PNG, WEBP (Max 5MB)</span>
+                    </>
+                  )}
+                </label>
+              </div>
+
+              <div className="form-group form-checkbox">
+                <label>
+                  <input type="checkbox" checked={uploadForm.is_available} onChange={(e) => setUploadForm({ ...uploadForm, is_available: e.target.checked })} />
+                  Available for sale
+                </label>
+              </div>
+
+              {uploading && (
+                <div className="upload-progress-bar">
+                  <div className="upload-progress-fill" style={{ width: `${uploadProgress}%` }} />
+                </div>
+              )}
+
+              <button type="submit" className="btn-save-product" disabled={uploading}>
+                {uploading ? `Uploading… ${uploadProgress}%` : <><SaveIcon /> Save Product</>}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================
+          SALES VIEW
+      ============================================ */}
+      {activeTab === 'sales' && <SalesAnalyticsPanel />}
+
+      {/* ============================================
+          PROFILE VIEW
+      ============================================ */}
       {activeTab === 'profile' && (
-        <div className="profile-view">
+        <div className="employee-profile-view">
           <div className="profile-container">
             <div className="profile-header">
-              <div className="profile-avatar">
-                <span className="avatar-icon">👨‍🍳</span>
-              </div>
-              <div className="profile-title">
-                <h2>Employee Profile</h2>
-                <p>Manage your account settings</p>
+              <div className="profile-avatar"><span className="avatar-icon">👤</span></div>
+              <div>
+                <h2>My Profile</h2>
+                <p>Manage your account</p>
               </div>
             </div>
 
-            {profileSuccess && (
-              <div className="profile-success">
-                <span>✅</span>
-                {profileSuccess}
-              </div>
-            )}
-
-            {profileError && (
-              <div className="profile-error">
-                <span>❌</span>
-                {profileError}
-              </div>
-            )}
+            {profileSuccess && <div className="profile-success">✅ {profileSuccess}</div>}
+            {profileError && <div className="profile-error">❌ {profileError}</div>}
 
             <div className="profile-grid">
-              {/* Profile Information */}
               <div className="profile-card">
                 <div className="profile-card-header">
-                  <h3>
-                    <span className="card-icon">📝</span>
-                    Profile Information
-                  </h3>
-                  {!isEditingProfile && (
-                    <button 
-                      className="edit-profile-btn"
-                      onClick={() => setIsEditingProfile(true)}
-                    >
-                      <EditIcon /> Edit
-                    </button>
-                  )}
+                  <h3>📝 Profile Information</h3>
+                  {!isEditingProfile && <button className="edit-profile-btn" onClick={() => setIsEditingProfile(true)}><EditIcon /> Edit</button>}
                 </div>
-
                 {isEditingProfile ? (
                   <form onSubmit={handleProfileUpdate} className="profile-form">
                     <div className="form-group">
                       <label>Full Name</label>
-                      <input
-                        type="text"
-                        value={profile.name}
-                        onChange={(e) => setProfile({...profile, name: e.target.value})}
-                        placeholder="Enter your full name"
-                        required
-                      />
+                      <input type="text" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} required />
                     </div>
                     <div className="form-group">
                       <label>Email</label>
-                      <input
-                        type="email"
-                        value={profile.email}
-                        disabled
-                        className="disabled-input"
-                      />
+                      <input type="email" value={profile.email} disabled />
                       <span className="input-hint">Email cannot be changed</span>
                     </div>
-                    <div className="form-group">
-                      <label>Role</label>
-                      <input
-                        type="text"
-                        value="Employee"
-                        disabled
-                        className="disabled-input"
-                      />
-                    </div>
                     <div className="profile-actions">
-                      <button 
-                        type="button"
-                        className="btn-cancel"
-                        onClick={() => {
-                          setIsEditingProfile(false);
-                          setProfile({...profile, name: user?.name || ''});
-                        }}
-                      >
-                        Cancel
-                      </button>
-                      <button 
-                        type="submit" 
-                        className="btn-save"
-                        disabled={profileLoading}
-                      >
-                        {profileLoading ? 'Saving...' : <><SaveIcon /> Save Changes</>}
-                      </button>
+                      <button type="button" className="btn-cancel" onClick={() => { setIsEditingProfile(false); setProfile({ ...profile, name: user?.name || '' }); }}>Cancel</button>
+                      <button type="submit" className="btn-save" disabled={profileLoading}>{profileLoading ? 'Saving...' : <><SaveIcon /> Save</>}</button>
                     </div>
                   </form>
                 ) : (
                   <div className="profile-display">
-                    <div className="profile-field">
-                      <span className="field-label">Name</span>
-                      <span className="field-value">{profile.name}</span>
-                    </div>
-                    <div className="profile-field">
-                      <span className="field-label">Email</span>
-                      <span className="field-value">{profile.email}</span>
-                    </div>
-                    <div className="profile-field">
-                      <span className="field-label">Role</span>
-                      <span className="field-value role-badge employee">Employee</span>
-                    </div>
-                    <div className="profile-field">
-                      <span className="field-label">Member Since</span>
-                      <span className="field-value">
-                        {user?.created_at ? new Date(user.created_at).toLocaleDateString('en-PH', {
-                          year: 'numeric',
-                          month: 'long',
-                          day: 'numeric'
-                        }) : 'N/A'}
-                      </span>
-                    </div>
+                    <div className="profile-field"><span className="field-label">Name</span><span className="field-value">{profile.name}</span></div>
+                    <div className="profile-field"><span className="field-label">Email</span><span className="field-value">{profile.email}</span></div>
+                    <div className="profile-field"><span className="field-label">Role</span><span className="field-value role-badge">Employee</span></div>
                   </div>
                 )}
               </div>
 
-              {/* Change Password */}
               <div className="profile-card">
-                <div className="profile-card-header">
-                  <h3>
-                    <span className="card-icon">🔒</span>
-                    Change Password
-                  </h3>
-                </div>
-
+                <div className="profile-card-header"><h3>🔒 Change Password</h3></div>
                 <form onSubmit={handlePasswordUpdate} className="profile-form">
-                  <div className="form-group">
-                    <label>Current Password</label>
-                    <input
-                      type="password"
-                      value={passwordData.currentPassword}
-                      onChange={(e) => setPasswordData({...passwordData, currentPassword: e.target.value})}
-                      placeholder="Enter current password"
-                      required
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>New Password</label>
-                    <input
-                      type="password"
-                      value={passwordData.newPassword}
-                      onChange={(e) => setPasswordData({...passwordData, newPassword: e.target.value})}
-                      placeholder="Min 6 characters"
-                      required
-                      minLength={6}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>Confirm New Password</label>
-                    <input
-                      type="password"
-                      value={passwordData.confirmPassword}
-                      onChange={(e) => setPasswordData({...passwordData, confirmPassword: e.target.value})}
-                      placeholder="Confirm new password"
-                      required
-                      minLength={6}
-                    />
-                  </div>
-                  <button 
-                    type="submit" 
-                    className="btn-save-password"
-                    disabled={profileLoading}
-                  >
-                    {profileLoading ? 'Updating...' : 'Update Password'}
-                  </button>
+                  <div className="form-group"><label>Current Password</label><input type="password" value={passwordData.currentPassword} onChange={(e) => setPasswordData({ ...passwordData, currentPassword: e.target.value })} required /></div>
+                  <div className="form-group"><label>New Password</label><input type="password" value={passwordData.newPassword} onChange={(e) => setPasswordData({ ...passwordData, newPassword: e.target.value })} required minLength={6} /></div>
+                  <div className="form-group"><label>Confirm New Password</label><input type="password" value={passwordData.confirmPassword} onChange={(e) => setPasswordData({ ...passwordData, confirmPassword: e.target.value })} required minLength={6} /></div>
+                  <button type="submit" className="btn-save-password" disabled={profileLoading}>{profileLoading ? 'Updating...' : 'Update Password'}</button>
                 </form>
               </div>
             </div>
           </div>
         </div>
       )}
+            {/* ============================================
+          RECEIPT VIEWER MODAL
+      ============================================ */}
+      {receiptViewerUrl && (
+        <div className="receipt-modal-overlay" onClick={() => setReceiptViewerUrl(null)}>
+          <div className="receipt-modal-content" onClick={(e) => e.stopPropagation()}>
+            <button className="receipt-modal-close" onClick={() => setReceiptViewerUrl(null)}>×</button>
+            <h3>Payment Proof</h3>
+            <img src={receiptViewerUrl} alt="Receipt" className="receipt-modal-image" />
+          </div>
+        </div>
+      )}
+
+      {/* ============================================
+          REVIEW MODAL
+      ============================================ */}
+      {reviewOrder && (
+        <div className="review-modal-overlay" onClick={closeReviewModal}>
+          <div className="review-modal-content" onClick={(e) => e.stopPropagation()}>
+            <button className="review-modal-close" onClick={closeReviewModal}>×</button>
+            <h3>Review Payment — #{reviewOrder.order_number || reviewOrder.id.slice(0, 8)}</h3>
+
+            <div className="review-modal-body">
+              <div className="review-modal-left">
+                {getReceiptUrl(reviewOrder) && (
+                  <img src={getReceiptUrl(reviewOrder)} alt="Payment proof" className="review-modal-image" />
+                )}
+              </div>
+
+              <div className="review-modal-right">
+                <div className="review-summary">
+                  <div><strong>Total:</strong> ₱{Number(reviewOrder.total_amount).toFixed(2)}</div>
+                  <div><strong>Method:</strong> {reviewOrder.payment_method || '—'}</div>
+                  {Number(reviewOrder.delivery_fee) > 0 && (
+                    <div><strong>Delivery Fee:</strong> ₱{Number(reviewOrder.delivery_fee).toFixed(2)}</div>
+                  )}
+                </div>
+
+                <div className="review-ocr-block">
+                  <h4>OCR Extraction</h4>
+                  {reviewOcrRunning ? (
+                    <p>⏳ Reading receipt…</p>
+                  ) : reviewOcrError ? (
+                    <p className="review-ocr-error">{reviewOcrError}</p>
+                  ) : reviewOcr ? (
+                    <>
+                      <div className="review-ocr-fields">
+                        <div><span>Amount</span><strong>{reviewOcr.amount !== null ? `₱${reviewOcr.amount.toFixed(2)}` : 'Not detected'}</strong></div>
+                        <div><span>Reference</span><strong>{reviewOcr.reference || 'Not detected'}</strong></div>
+                        <div><span>Sender</span><strong>{reviewOcr.accountNumber || 'Not detected'}</strong></div>
+                        <div><span>Date</span><strong>{reviewOcr.transactionDate || 'Not detected'}</strong></div>
+                        <div><span>Time</span><strong>{reviewOcr.transactionTime || 'Not detected'}</strong></div>
+                      </div>
+                      {reviewOcr.amount !== null && Math.abs(reviewOcr.amount - Number(reviewOrder.total_amount)) > 0.01 && (
+                        <p className="review-ocr-warning">⚠️ Amount mismatch!</p>
+                      )}
+                    </>
+                  ) : (
+                    <p>No OCR data.</p>
+                  )}
+                </div>
+
+                {reviewStatusMsg && (
+                  <div className={`review-status-msg review-status-${reviewStatusMsg.type}`}>
+                    {reviewStatusMsg.text}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="review-modal-actions">
+              <button className="btn-reject" onClick={rejectReview} disabled={reviewActionLoading}>
+                ❌ Reject Payment
+              </button>
+              <button className="btn-approve" onClick={approveReview} disabled={reviewActionLoading}>
+                ✅ Approve Payment
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================
+          CONFIRM MODAL
+      ============================================ */}
+      <ConfirmModal
+        isOpen={confirmModal.isOpen}
+        title={confirmModal.title}
+        message={confirmModal.message}
+        confirmText={confirmModal.confirmText}
+        cancelText={confirmModal.cancelText}
+        variant={confirmModal.variant}
+        isLoading={confirmModal.isLoading}
+        onConfirm={confirmModal.onConfirm}
+        onCancel={closeConfirm}
+      />
     </div>
   );
 }

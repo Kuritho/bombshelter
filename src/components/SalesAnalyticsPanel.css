@@ -1,0 +1,98 @@
+.sales-analytics-panel {
+  padding: 1.5rem;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.sales-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.25rem;
+}
+
+.sales-panel-header h2 {
+  font-size: 1.4rem;
+  margin: 0;
+}
+
+.btn-refresh-sales {
+  background: #f3f4f6;
+  border: 1px solid #d1d5db;
+  padding: 0.4rem 0.9rem;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+.btn-refresh-sales:hover { background: #e5e7eb; }
+
+.sales-summary-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.sales-card {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 1.1rem 1.25rem;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+
+.sales-card-icon { font-size: 1.5rem; margin-bottom: 0.3rem; }
+.sales-card-label { font-size: 0.8rem; color: #6b7280; text-transform: uppercase; letter-spacing: 0.4px; }
+.sales-card-total { font-size: 1.6rem; font-weight: 700; color: #111827; margin: 0.25rem 0; }
+.sales-card-meta { font-size: 0.8rem; color: #9ca3af; display: flex; gap: 0.4rem; }
+
+.sales-breakdown-toggle {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.breakdown-tab {
+  padding: 0.45rem 1rem;
+  border-radius: 8px;
+  border: 1px solid #d1d5db;
+  background: #fff;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+.breakdown-tab.active {
+  background: linear-gradient(135deg, #ff6b35, #e5532d);
+  color: #fff;
+  border-color: transparent;
+}
+
+.sales-breakdown h3 { font-size: 1.05rem; margin: 0 0 0.75rem; }
+
+.sales-table {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.sales-table-header,
+.sales-table-row {
+  display: grid;
+  grid-template-columns: 1.4fr 0.7fr 0.7fr 1fr;
+  padding: 0.65rem 1rem;
+  font-size: 0.88rem;
+  align-items: center;
+}
+.sales-table-header {
+  background: #f9fafb;
+  font-weight: 600;
+  color: #374151;
+  border-bottom: 1px solid #e5e7eb;
+}
+.sales-table-row { border-bottom: 1px solid #f3f4f6; }
+.sales-table-row:last-child { border-bottom: none; }
+.sales-table-row:hover { background: #fafafa; }
+.sales-period { font-weight: 500; }
+.sales-total { font-weight: 700; color: #059669; text-align: right; }
+
+.sales-empty { color: #9ca3af; font-style: italic; }
+.sales-analytics-loading,
+.sales-analytics-error { padding: 2rem; text-align: center; color: #6b7280; }
