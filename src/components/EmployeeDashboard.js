@@ -14,13 +14,6 @@ import logo from '../assets/logo.jpg';
 // ============================================
 // ICONS
 // ============================================
-const BellIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-    <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-  </svg>
-);
-
 const LogOutIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
@@ -55,6 +48,15 @@ const PackageIcon = () => (
     <path d="M12 2L2 7l10 5 10-5-10-5z"/>
     <path d="M2 17l10 5 10-5"/>
     <path d="M2 12l10 5 10-5"/>
+  </svg>
+);
+
+const TruckIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="1" y="3" width="15" height="13"/>
+    <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/>
+    <circle cx="5.5" cy="18.5" r="2.5"/>
+    <circle cx="18.5" cy="18.5" r="2.5"/>
   </svg>
 );
 
@@ -120,6 +122,13 @@ const EyeIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
     <circle cx="12" cy="12" r="3"/>
+  </svg>
+);
+
+const RefreshIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="23 4 23 10 17 10"/>
+    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
   </svg>
 );
 
@@ -279,7 +288,7 @@ const recognizePaymentReceipt = async (worker, image) => {
 };
 
 // ============================================
-// ROBUST RECEIPT URL FINDER
+// RECEIPT URL FINDER
 // ============================================
 const getReceiptUrl = (order) => {
   if (!order) return null;
@@ -296,20 +305,6 @@ const getReceiptUrl = (order) => {
     const val = order[field];
     if (val && typeof val === 'string' && val.trim()) return val.trim();
   }
-  const nested = order.payments || order.payment || order.order_payment;
-  if (nested && typeof nested === 'object') {
-    const nestedUrl = getReceiptUrl(nested);
-    if (nestedUrl) return nestedUrl;
-  }
-  try {
-    for (const key of Object.keys(order)) {
-      const lower = key.toLowerCase();
-      if ((lower.includes('proof') || lower.includes('receipt') || lower.includes('screenshot') || lower.includes('slip'))
-        && typeof order[key] === 'string' && order[key].trim()) {
-        return order[key].trim();
-      }
-    }
-  } catch {}
   return null;
 };
 
@@ -339,9 +334,8 @@ function SalesAnalyticsPanel() {
     <div className="sales-analytics-panel">
       <div className="sales-panel-header">
         <h2>💰 Sales Analytics</h2>
-        <button className="btn-refresh-sales" onClick={refetch}>🔄 Refresh</button>
+        <button className="btn-refresh-sales" onClick={refetch}><RefreshIcon /> Refresh</button>
       </div>
-
       <div className="sales-summary-cards">
         {cards.map((c) => (
           <div key={c.label} className="sales-card">
@@ -356,7 +350,6 @@ function SalesAnalyticsPanel() {
           </div>
         ))}
       </div>
-
       <div className="sales-breakdown-toggle">
         {['day', 'month', 'year'].map((v) => (
           <button key={v} className={`breakdown-tab ${view === v ? 'active' : ''}`} onClick={() => setView(v)}>
@@ -364,7 +357,6 @@ function SalesAnalyticsPanel() {
           </button>
         ))}
       </div>
-
       <div className="sales-breakdown">
         <h3>{viewLabel}</h3>
         {breakdown.length === 0 ? (
@@ -388,20 +380,25 @@ function SalesAnalyticsPanel() {
     </div>
   );
 }
-
 // ============================================
 // MAIN COMPONENT
 // ============================================
 function EmployeeDashboard({ user, onLogout }) {
-  const [selectedOrder, setSelectedOrder] = useState(null);
-  const [ocrLoadingOrderId, setOcrLoadingOrderId] = useState(null);
+  const [activeTab, setActiveTab] = useState('orders');
   const [notification, setNotification] = useState(null);
   const [notificationType, setNotificationType] = useState('info');
-  const [activeTab, setActiveTab] = useState('orders');
+
+  // Order filters
+  const [orderFilter, setOrderFilter] = useState('active'); // 'active' | 'all' | 'pending' | 'preparing' | 'completed' | 'delivery'
+  const [orderSearch, setOrderSearch] = useState('');
 
   const { items: menuItems, loading: menuLoading, refetch: refetchMenuItems } = useMenuItems();
   const { categories, loading: categoriesLoading } = useCategories();
   const { orders, updateOrderStatus, updatePaymentStatus, refresh: refreshOrders } = useOrders();
+
+  // ---- Drivers ----
+  const [drivers, setDrivers] = useState([]);
+  const [driversLoading, setDriversLoading] = useState(false);
 
   // ---- POS state ----
   const [posCart, setPosCart] = useState([]);
@@ -419,11 +416,10 @@ function EmployeeDashboard({ user, onLogout }) {
   const [imagePreview, setImagePreview] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
-  const [bucketExists, setBucketExists] = useState(false);
-  const [storageInitialized, setStorageInitialized] = useState(false);
   const [storageError, setStorageError] = useState(null);
   const { addMenuItem } = useMenuItems();
 
+  // ---- Profile ----
   const [profile, setProfile] = useState({ name: user?.name || '', email: user?.email || '' });
   const [passwordData, setPasswordData] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [profileLoading, setProfileLoading] = useState(false);
@@ -431,15 +427,19 @@ function EmployeeDashboard({ user, onLogout }) {
   const [profileError, setProfileError] = useState('');
   const [isEditingProfile, setIsEditingProfile] = useState(false);
 
-  // ---- Order Review Modal state ----
+  // ---- Review modal ----
   const [reviewOrder, setReviewOrder] = useState(null);
   const [reviewOcr, setReviewOcr] = useState(null);
   const [reviewOcrRunning, setReviewOcrRunning] = useState(false);
-  const [reviewOcrRaw, setReviewOcrRaw] = useState('');
   const [reviewOcrError, setReviewOcrError] = useState('');
   const [receiptViewerUrl, setReceiptViewerUrl] = useState(null);
   const [reviewActionLoading, setReviewActionLoading] = useState(false);
   const [reviewStatusMsg, setReviewStatusMsg] = useState(null);
+
+  // ---- Driver assign modal ----
+  const [assigningOrder, setAssigningOrder] = useState(null);
+  const [selectedDriverId, setSelectedDriverId] = useState('');
+  const [assignLoading, setAssignLoading] = useState(false);
 
   const ocrWorkerRef = useRef(null);
 
@@ -453,12 +453,62 @@ function EmployeeDashboard({ user, onLogout }) {
   };
   const closeConfirm = () => setConfirmModal(prev => ({ ...prev, isOpen: false, onConfirm: null, isLoading: false }));
 
+  // ---- Notification helper ----
+  const showNotification = (msg, type = 'info') => {
+    setNotification(msg);
+    setNotificationType(type);
+    setTimeout(() => setNotification(null), 3500);
+  };
+
+  // ---- Load drivers on mount ----
+  useEffect(() => {
+    let cancelled = false;
+    const loadDrivers = async () => {
+      setDriversLoading(true);
+      try {
+        const { data, error } = await supabase
+          .from('users')
+          .select('id, name, email, role')
+          .eq('role', 'driver')
+          .order('name');
+        if (error) throw error;
+        if (!cancelled) setDrivers(data || []);
+      } catch (err) {
+        console.warn('Failed to load drivers:', err.message);
+        if (!cancelled) setDrivers([]);
+      } finally {
+        if (!cancelled) setDriversLoading(false);
+      }
+    };
+    loadDrivers();
+    return () => { cancelled = true; };
+  }, []);
+
+  // ---- Storage check ----
+  useEffect(() => {
+    (async () => {
+      try {
+        await initStorage();
+        await testDirectBucketAccess();
+      } catch (err) {
+        setStorageError(err.message);
+      }
+    })();
+  }, []);
+
+  // ---- Auto-refresh orders every 30s ----
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (typeof refreshOrders === 'function') refreshOrders();
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [refreshOrders]);
+
   // ---- POS totals ----
   const posSubtotal = useMemo(() => posCart.reduce((s, i) => s + i.price * i.qty, 0), [posCart]);
   const posTotal = posSubtotal;
   const posItemCount = useMemo(() => posCart.reduce((s, i) => s + i.qty, 0), [posCart]);
 
-  // ---- POS filters ----
   const posVisibleItems = useMemo(() => {
     const q = posSearch.trim().toLowerCase();
     return menuItems.filter(item => {
@@ -476,18 +526,49 @@ function EmployeeDashboard({ user, onLogout }) {
       if (items.length > 0) groups.push({ category: cat, items });
     });
     const orphans = posVisibleItems.filter(i => !categories.some(c => c.id === i.category_id));
-    if (orphans.length) groups.push({ category: { id: 'uncategorized', name: 'Uncategorized', slug: 'uncategorized', icon: '📦', color: '#9ca3af' }, items: orphans });
+    if (orphans.length) groups.push({
+      category: { id: 'uncategorized', name: 'Uncategorized', slug: 'uncategorized', icon: '📦', color: '#9ca3af' },
+      items: orphans
+    });
     return groups;
   }, [posVisibleItems, categories]);
 
-  // ---- Notification helper ----
-  const showNotification = (msg, type = 'info') => {
-    setNotification(msg);
-    setNotificationType(type);
-    setTimeout(() => setNotification(null), 3500);
-  };
+  // ---- Order stats ----
+  const orderStats = useMemo(() => {
+    const pending = orders.filter(o => o.status === 'pending').length;
+    const preparing = orders.filter(o => o.status === 'preparing' || o.status === 'processing').length;
+    const completed = orders.filter(o => o.status === 'completed').length;
+    const delivery = orders.filter(o => o.order_type === 'delivery' && ['pending', 'preparing', 'processing'].includes(o.status)).length;
+    const revenue = orders
+      .filter(o => o.status === 'completed')
+      .reduce((s, o) => s + Number(o.total_amount || 0), 0);
+    return { pending, preparing, completed, delivery, revenue };
+  }, [orders]);
 
-  // ---- POS handlers ----
+  // ---- Filtered orders ----
+  const filteredOrders = useMemo(() => {
+    let list = orders;
+    if (orderFilter === 'active') {
+      list = list.filter(o => ['pending', 'preparing', 'processing'].includes(o.status));
+    } else if (orderFilter === 'delivery') {
+      list = list.filter(o => o.order_type === 'delivery');
+    } else if (orderFilter !== 'all') {
+      list = list.filter(o => o.status === orderFilter);
+    }
+    const q = orderSearch.trim().toLowerCase();
+    if (q) {
+      list = list.filter(o => {
+        const num = String(o.order_number || o.id.slice(0, 8)).toLowerCase();
+        const name = String(o.users?.name || o.walk_in_name || '').toLowerCase();
+        return num.includes(q) || name.includes(q);
+      });
+    }
+    return list;
+  }, [orders, orderFilter, orderSearch]);
+
+  // ============================================
+  // POS handlers
+  // ============================================
   const posAddItem = (item) => {
     setPosCart(prev => {
       const found = prev.find(p => p.id === item.id);
@@ -496,14 +577,8 @@ function EmployeeDashboard({ user, onLogout }) {
     });
   };
 
-  const posIncrement = (id) => {
-    setPosCart(prev => prev.map(p => p.id === id ? { ...p, qty: p.qty + 1 } : p));
-  };
-
-  const posDecrement = (id) => {
-    setPosCart(prev => prev.map(p => p.id === id ? { ...p, qty: p.qty - 1 } : p).filter(p => p.qty > 0));
-  };
-
+  const posIncrement = (id) => setPosCart(prev => prev.map(p => p.id === id ? { ...p, qty: p.qty + 1 } : p));
+  const posDecrement = (id) => setPosCart(prev => prev.map(p => p.id === id ? { ...p, qty: p.qty - 1 } : p).filter(p => p.qty > 0));
   const posRemove = (id) => setPosCart(prev => prev.filter(p => p.id !== id));
 
   const posClear = () => {
@@ -558,20 +633,9 @@ function EmployeeDashboard({ user, onLogout }) {
     }
   };
 
-  // ---- Add Product handlers ----
-  useEffect(() => {
-    (async () => {
-      try {
-        await initStorage();
-        setStorageInitialized(true);
-        const hasAccess = await testDirectBucketAccess();
-        setBucketExists(hasAccess);
-      } catch (err) {
-        setStorageError(err.message);
-      }
-    })();
-  }, []);
-
+  // ============================================
+  // Add Product handlers
+  // ============================================
   const handleImageSelect = (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -620,7 +684,9 @@ function EmployeeDashboard({ user, onLogout }) {
     }
   };
 
-  // ---- Order status handlers ----
+  // ============================================
+  // Order handlers
+  // ============================================
   const changeOrderStatus = async (orderId, newStatus) => {
     try {
       await updateOrderStatus(orderId, newStatus);
@@ -641,13 +707,78 @@ function EmployeeDashboard({ user, onLogout }) {
     }
   };
 
-  // ---- Review modal ----
+  // ---- DRIVER ASSIGNMENT ----
+  const openAssignDriver = (order) => {
+    setAssigningOrder(order);
+    setSelectedDriverId(order.driver_id || '');
+  };
+
+  const closeAssignDriver = () => {
+    setAssigningOrder(null);
+    setSelectedDriverId('');
+    setAssignLoading(false);
+  };
+
+  const assignDriver = async () => {
+    if (!assigningOrder) return;
+    if (!selectedDriverId) { showNotification('Please select a driver', 'error'); return; }
+
+    const driver = drivers.find(d => d.id === selectedDriverId);
+    if (!driver) { showNotification('Driver not found', 'error'); return; }
+
+    setAssignLoading(true);
+    try {
+      const { error } = await supabase
+        .from('orders')
+        .update({
+          driver_id: driver.id,
+          driver_name: driver.name,
+          assigned_at: new Date().toISOString(),
+        })
+        .eq('id', assigningOrder.id);
+      if (error) throw error;
+
+      await refreshOrders();
+      showNotification(`✅ Driver ${driver.name} assigned to order #${assigningOrder.order_number || assigningOrder.id.slice(0, 8)}`, 'success');
+      closeAssignDriver();
+    } catch (err) {
+      console.error(err);
+      showNotification('❌ Failed to assign driver: ' + err.message, 'error');
+    } finally {
+      setAssignLoading(false);
+    }
+  };
+
+  const unassignDriver = async (order) => {
+    openConfirm({
+      title: 'Unassign Driver?',
+      message: `Remove ${order.driver_name || 'the driver'} from order #${order.order_number || order.id.slice(0, 8)}?`,
+      confirmText: 'Yes, Unassign', cancelText: 'No, Keep', variant: 'danger',
+      onConfirm: async () => {
+        closeConfirm();
+        try {
+          const { error } = await supabase
+            .from('orders')
+            .update({ driver_id: null, driver_name: null, assigned_at: null })
+            .eq('id', order.id);
+          if (error) throw error;
+          await refreshOrders();
+          showNotification('✅ Driver unassigned', 'success');
+        } catch (err) {
+          showNotification('❌ Failed to unassign driver: ' + err.message, 'error');
+        }
+      }
+    });
+  };
+
+  // ============================================
+  // Review modal
+  // ============================================
   const openReviewModal = async (order) => {
     setReviewOrder(order);
     setReviewStatusMsg(null);
     setReviewOcrError('');
     setReviewOcr(null);
-    setReviewOcrRaw('');
     const receiptUrl = getReceiptUrl(order);
     if (!receiptUrl) return;
 
@@ -656,30 +787,19 @@ function EmployeeDashboard({ user, onLogout }) {
       if (!ocrWorkerRef.current) {
         ocrWorkerRef.current = await createWorker('eng');
       }
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.src = receiptUrl;
-      await new Promise((resolve, reject) => {
-        img.onload = resolve;
-        img.onerror = reject;
-      });
       const result = await recognizePaymentReceipt(ocrWorkerRef.current, receiptUrl);
       setReviewOcr(result);
-      setReviewOcrRaw(result.text || '');
-      setOcrLoadingOrderId(null);
     } catch (err) {
       console.error('Review OCR failed:', err);
       setReviewOcrError(err.message || 'OCR failed. Review the screenshot manually.');
     } finally {
       setReviewOcrRunning(false);
-      setOcrLoadingOrderId(null);
     }
   };
 
   const closeReviewModal = () => {
     setReviewOrder(null);
     setReviewOcr(null);
-    setReviewOcrRaw('');
     setReviewOcrError('');
     setReviewStatusMsg(null);
   };
@@ -689,8 +809,8 @@ function EmployeeDashboard({ user, onLogout }) {
     setReviewActionLoading(true);
     try {
       await changePaymentStatus(reviewOrder.id, 'confirmed');
-      await changeOrderStatus(reviewOrder.id, 'processing');
-      setReviewStatusMsg({ type: 'success', text: '✅ Payment confirmed & order now processing.' });
+      await changeOrderStatus(reviewOrder.id, 'preparing');
+      setReviewStatusMsg({ type: 'success', text: '✅ Payment confirmed & order now preparing.' });
       setTimeout(() => closeReviewModal(), 1200);
     } catch (err) {
       setReviewStatusMsg({ type: 'error', text: '❌ ' + err.message });
@@ -714,13 +834,14 @@ function EmployeeDashboard({ user, onLogout }) {
     }
   };
 
-  // ---- Profile ----
+  // ============================================
+  // Profile
+  // ============================================
   const handleProfileUpdate = (e) => {
     e.preventDefault();
     if (profile.name === user?.name) { alert('No changes to save.'); return; }
     openConfirm({
-      title: 'Update Profile?',
-      message: `Change your name to "${profile.name}"?`,
+      title: 'Update Profile?', message: `Change your name to "${profile.name}"?`,
       confirmText: 'Yes, Update', cancelText: 'No, Cancel',
       onConfirm: async () => {
         closeConfirm(); setProfileLoading(true); setProfileError(''); setProfileSuccess('');
@@ -775,21 +896,20 @@ function EmployeeDashboard({ user, onLogout }) {
       </div>
     );
   }
-
     return (
     <div className="employee-dashboard">
-      {/* Header */}
+      {/* ========== HEADER ========== */}
       <header className="employee-header">
         <div className="employee-brand">
           <img src={logo} alt="1of1 Coffee" className="employee-brand-logo" />
           <div>
             <h1>1of1 Coffee</h1>
-            <span className="employee-brand-sub">Employee Dashboard</span>
+            <span className="employee-brand-sub">Employee Portal</span>
           </div>
         </div>
         <div className="employee-header-right">
           <div className="employee-user">
-            <UserIcon />
+            <span className="employee-user-avatar">👤</span>
             <span>{user?.name || 'Employee'}</span>
           </div>
           <button className="logout-btn" onClick={handleLogout}>
@@ -798,10 +918,11 @@ function EmployeeDashboard({ user, onLogout }) {
         </div>
       </header>
 
-      {/* Nav */}
+      {/* ========== NAV ========== */}
       <nav className="employee-nav">
         <button className={`nav-tab ${activeTab === 'orders' ? 'active' : ''}`} onClick={() => setActiveTab('orders')}>
           <OrdersIcon /><span>Orders</span>
+          {orderStats.pending > 0 && <span className="nav-badge">{orderStats.pending}</span>}
         </button>
         <button className={`nav-tab ${activeTab === 'pos' ? 'active' : ''}`} onClick={() => setActiveTab('pos')}>
           <PackageIcon /><span>POS</span>
@@ -817,124 +938,233 @@ function EmployeeDashboard({ user, onLogout }) {
         </button>
       </nav>
 
-      {/* Notification */}
+      {/* ========== NOTIFICATION ========== */}
       {notification && (
         <div className={`employee-notification employee-notification-${notificationType}`}>
           {notification}
         </div>
       )}
 
-      {/* ============================================
-          ORDERS VIEW
-      ============================================ */}
+      {/* ========== ORDERS VIEW ========== */}
       {activeTab === 'orders' && (
         <div className="employee-orders-view">
-          <div className="employee-orders-header">
-            <h2>Order Queue</h2>
-            <button className="btn btn-secondary btn-sm" onClick={refreshOrders}>🔄 Refresh</button>
+          {/* Stats bar */}
+          <div className="emp-stats-bar">
+            <div className="emp-stat-card pending">
+              <div className="emp-stat-icon">⏳</div>
+              <div>
+                <div className="emp-stat-num">{orderStats.pending}</div>
+                <div className="emp-stat-label">Pending</div>
+              </div>
+            </div>
+            <div className="emp-stat-card preparing">
+              <div className="emp-stat-icon">🔄</div>
+              <div>
+                <div className="emp-stat-num">{orderStats.preparing}</div>
+                <div className="emp-stat-label">Preparing</div>
+              </div>
+            </div>
+            <div className="emp-stat-card delivery">
+              <div className="emp-stat-icon">🛵</div>
+              <div>
+                <div className="emp-stat-num">{orderStats.delivery}</div>
+                <div className="emp-stat-label">Delivery</div>
+              </div>
+            </div>
+            <div className="emp-stat-card completed">
+              <div className="emp-stat-icon">✅</div>
+              <div>
+                <div className="emp-stat-num">{orderStats.completed}</div>
+                <div className="emp-stat-label">Completed</div>
+              </div>
+            </div>
+            <div className="emp-stat-card revenue">
+              <div className="emp-stat-icon">💰</div>
+              <div>
+                <div className="emp-stat-num">₱{orderStats.revenue.toLocaleString()}</div>
+                <div className="emp-stat-label">Revenue</div>
+              </div>
+            </div>
           </div>
 
-          {orders.length === 0 ? (
-            <div className="empty-state">
-              <div className="empty-icon">📭</div>
-              <h3>No orders yet</h3>
-              <p>New orders will appear here.</p>
+          {/* Toolbar */}
+          <div className="emp-orders-toolbar">
+            <div className="emp-filter-pills">
+              {[
+                { key: 'active', label: '🔥 Active' },
+                { key: 'pending', label: '⏳ Pending' },
+                { key: 'preparing', label: '🔄 Preparing' },
+                { key: 'delivery', label: '🛵 Delivery' },
+                { key: 'completed', label: '✅ Completed' },
+                { key: 'all', label: '📋 All' },
+              ].map(f => (
+                <button key={f.key}
+                  className={`emp-filter-pill ${orderFilter === f.key ? 'active' : ''}`}
+                  onClick={() => setOrderFilter(f.key)}>
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <div className="emp-orders-search">
+              <input
+                type="text"
+                placeholder="Search order # or customer..."
+                value={orderSearch}
+                onChange={(e) => setOrderSearch(e.target.value)}
+              />
+            </div>
+            <button className="emp-refresh-btn" onClick={refreshOrders} title="Refresh">
+              <RefreshIcon />
+            </button>
+          </div>
+
+          {/* Orders list */}
+          {filteredOrders.length === 0 ? (
+            <div className="emp-empty">
+              <div className="emp-empty-icon">📭</div>
+              <h3>No orders to display</h3>
+              <p>Try a different filter or refresh.</p>
             </div>
           ) : (
-            <div className="employee-orders-list">
-              {orders.map(order => {
+            <div className="emp-orders-grid">
+              {filteredOrders.map(order => {
                 const receiptUrl = getReceiptUrl(order);
                 const itemCount = order.order_items?.reduce((s, i) => s + i.quantity, 0) || 0;
+                const isDelivery = order.order_type === 'delivery';
+                const hasDriver = !!order.driver_id;
+                const canAssignDriver = isDelivery && !hasDriver && ['pending', 'preparing', 'processing'].includes(order.status);
+
                 return (
-                  <div key={order.id} className="employee-order-card">
-                    <div className="employee-order-top">
+                  <div key={order.id} className={`emp-order-card status-${order.status}`}>
+                    {/* Header */}
+                    <div className="emp-order-header">
                       <div>
-                        <span className="employee-order-id">#{order.order_number || order.id.slice(0, 8)}</span>
-                        <span className="employee-order-date">
-                          {new Date(order.created_at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                        </span>
+                        <div className="emp-order-num">#{order.order_number || order.id.slice(0, 8)}</div>
+                        <div className="emp-order-time">
+                          {new Date(order.created_at).toLocaleString('en-PH', {
+                            month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+                          })}
+                        </div>
                       </div>
-                      <div className="employee-order-badges">
-                        <span className={`order-type-badge ${order.order_type || 'dine-in'}`}>
+                      <div className="emp-order-badges">
+                        <span className={`emp-badge type-${order.order_type || 'dine-in'}`}>
                           {order.order_type === 'takeout' && '📦 Takeout'}
                           {order.order_type === 'delivery' && '🛵 Delivery'}
                           {(order.order_type === 'dine-in' || !order.order_type) && '🍽️ Dine In'}
                         </span>
-                        <span className={`order-status ${order.status}`}>{order.status}</span>
-                        <span className={`payment-status-badge ${order.payment_status}`}>{order.payment_status}</span>
+                        <span className={`emp-badge status-${order.status}`}>
+                          {order.status === 'pending' && '⏳ Pending'}
+                          {order.status === 'preparing' && '🔄 Preparing'}
+                          {order.status === 'processing' && '📦 Processing'}
+                          {order.status === 'completed' && '✅ Completed'}
+                          {order.status === 'cancelled' && '❌ Cancelled'}
+                          {order.status === 'declined' && '🚫 Declined'}
+                        </span>
                       </div>
                     </div>
 
-                    <div className="employee-order-summary">
-                      <div className="summary-chips">
-                        <span className="item-count-chip">🛍️ {itemCount} items</span>
-                        {order.payment_method && (
-                          <span className={`payment-method-badge ${order.payment_method}`}>
-                            {order.payment_method === 'gcash' && '💙 GCash'}
-                            {order.payment_method === 'paymaya' && '💚 PayMaya'}
-                            {order.payment_method === 'cash' && '💵 Cash'}
-                          </span>
-                        )}
-                      </div>
-                      <div className="summary-total">
-                        <span className="total-label">Total</span>
-                        <span className="total-value">₱{Number(order.total_amount).toFixed(2)}</span>
+                    {/* Customer */}
+                    <div className="emp-order-customer">
+                      <span>👤</span>
+                      <strong>{order.users?.name || order.walk_in_name || 'Guest'}</strong>
+                    </div>
+
+                    {/* Delivery info */}
+                    {isDelivery && (
+                      <div className="emp-delivery-block">
+                        <div className="emp-delivery-row">
+                          <span>📍</span>
+                          <span>{order.delivery_zone || order.delivery_address || '—'}</span>
+                        </div>
                         {Number(order.delivery_fee) > 0 && (
-                          <div style={{ fontSize: '0.72rem', color: '#6b7280' }}>
-                            (incl. ₱{Number(order.delivery_fee).toFixed(2)} delivery)
+                          <div className="emp-delivery-row">
+                            <span>🛵</span>
+                            <span>Delivery fee: ₱{Number(order.delivery_fee).toFixed(2)}</span>
                           </div>
                         )}
-                      </div>
-                    </div>
-
-                    {order.order_type === 'delivery' && (
-                      <div className="delivery-info-block">
-                        <strong>Delivery:</strong> {order.delivery_address || '—'}
-                        {order.delivery_distance_km && <span> · {order.delivery_distance_km} km</span>}
+                        {hasDriver ? (
+                          <div className="emp-driver-assigned">
+                            <span>🚗</span>
+                            <span>Driver: <strong>{order.driver_name}</strong></span>
+                            {['pending', 'preparing'].includes(order.status) && (
+                              <button className="emp-driver-change" onClick={() => openAssignDriver(order)}>Change</button>
+                            )}
+                          </div>
+                        ) : canAssignDriver ? (
+                          <button className="emp-assign-driver-btn" onClick={() => openAssignDriver(order)}>
+                            <TruckIcon /> Assign Driver
+                          </button>
+                        ) : null}
                       </div>
                     )}
 
-                    <div className="employee-order-items">
-                      {order.order_items?.map((item, idx) => (
-                        <div key={idx} className="employee-order-item-line">
-                          <span>{item.menu_items?.name || 'Item'}</span>
-                          <span>×{item.quantity}</span>
+                    {/* Items */}
+                    <div className="emp-order-items">
+                      {order.order_items?.slice(0, 4).map((item, idx) => (
+                        <div key={idx} className="emp-order-item">
+                          <span>{item.menu_items?.name || 'Item'} <small>×{item.quantity}</small></span>
                           <span>₱{(Number(item.price_at_time) * item.quantity).toFixed(2)}</span>
                         </div>
                       ))}
+                      {(order.order_items?.length || 0) > 4 && (
+                        <div className="emp-order-more">+{order.order_items.length - 4} more item(s)</div>
+                      )}
                     </div>
 
-                    <div className="employee-order-actions">
+                    {/* Footer */}
+                    <div className="emp-order-footer">
+                      <div className="emp-order-total">
+                        <span>Total</span>
+                        <strong>₱{Number(order.total_amount).toFixed(2)}</strong>
+                      </div>
+                      {order.payment_method && (
+                        <span className={`emp-badge pay-${order.payment_method}`}>
+                          {order.payment_method === 'gcash' && '💙 GCash'}
+                          {order.payment_method === 'paymaya' && '💚 PayMaya'}
+                          {order.payment_method === 'cash' && '💵 Cash'}
+                        </span>
+                      )}
+                      <span className={`emp-badge paystatus-${order.payment_status}`}>
+                        {order.payment_status === 'confirmed' && '✅ Paid'}
+                        {order.payment_status === 'unverified' && '⏳ Unverified'}
+                        {order.payment_status === 'rejected' && '❌ Rejected'}
+                      </span>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="emp-order-actions">
                       {receiptUrl && (
-                        <button className="btn-view-receipt" onClick={() => { setReceiptViewerUrl(receiptUrl); openReviewModal(order); }}>
-                          <EyeIcon /> Review Payment
+                        <button className="emp-btn emp-btn-secondary" onClick={() => { setReceiptViewerUrl(receiptUrl); openReviewModal(order); }}>
+                          <EyeIcon /> Review
                         </button>
                       )}
-                      {order.status === 'pending' && (
-                        <button className="btn-action btn-preparing" onClick={() => changeOrderStatus(order.id, 'preparing')}>
+                      {isDelivery && canAssignDriver && (
+                        <button className="emp-btn emp-btn-info" onClick={() => openAssignDriver(order)}>
+                          <TruckIcon /> Assign Driver
+                        </button>
+                      )}
+                      {order.status === 'pending' && order.payment_status === 'confirmed' && (
+                        <button className="emp-btn emp-btn-primary" onClick={() => changeOrderStatus(order.id, 'preparing')}>
                           <ClockIcon /> Start Preparing
                         </button>
                       )}
                       {order.status === 'preparing' && (
-                        <button className="btn-action btn-processing" onClick={() => changeOrderStatus(order.id, 'processing')}>
+                        <button className="emp-btn emp-btn-info" onClick={() => changeOrderStatus(order.id, 'processing')}>
                           <PackageIcon /> Mark Processing
                         </button>
                       )}
                       {order.status === 'processing' && (
-                        <button className="btn-action btn-complete" onClick={() => changeOrderStatus(order.id, 'completed')}>
-                          <CheckIcon /> Mark Completed
+                        <button className="emp-btn emp-btn-success" onClick={() => changeOrderStatus(order.id, 'completed')}>
+                          <CheckIcon /> Complete Order
                         </button>
                       )}
-                      {(order.status === 'pending' || order.status === 'preparing') && (
-                        <button className="btn-action btn-cancel" onClick={() => {
+                      {['pending', 'preparing'].includes(order.status) && (
+                        <button className="emp-btn emp-btn-danger" onClick={() => {
                           openConfirm({
                             title: 'Cancel Order?',
-                            message: `Cancel order #${order.order_number || order.id.slice(0, 8)}?`,
+                            message: `Cancel order #${order.order_number || order.id.slice(0, 8)}? This cannot be undone.`,
                             confirmText: 'Yes, Cancel', cancelText: 'No', variant: 'danger',
-                            onConfirm: async () => {
-                              closeConfirm();
-                              await changeOrderStatus(order.id, 'cancelled');
-                            }
+                            onConfirm: async () => { closeConfirm(); await changeOrderStatus(order.id, 'cancelled'); }
                           });
                         }}>
                           <XIcon /> Cancel
@@ -949,30 +1179,19 @@ function EmployeeDashboard({ user, onLogout }) {
         </div>
       )}
 
-      {/* ============================================
-          POS VIEW
-      ============================================ */}
+      {/* ========== POS VIEW ========== */}
       {activeTab === 'pos' && (
         <div className="employee-pos-view">
           <div className="pos-layout">
-            {/* Left: items */}
             <div className="pos-items-panel">
               <div className="pos-toolbar">
-                <input
-                  type="text"
-                  className="pos-search"
-                  placeholder="Search menu..."
-                  value={posSearch}
-                  onChange={(e) => setPosSearch(e.target.value)}
-                />
+                <input type="text" className="pos-search" placeholder="Search menu..."
+                  value={posSearch} onChange={(e) => setPosSearch(e.target.value)} />
                 <select className="pos-category-select" value={posCategory} onChange={(e) => setPosCategory(e.target.value)}>
                   <option value="all">All Categories</option>
-                  {categories.map(c => (
-                    <option key={c.id} value={c.slug}>{c.icon} {c.name}</option>
-                  ))}
+                  {categories.map(c => (<option key={c.id} value={c.slug}>{c.icon} {c.name}</option>))}
                 </select>
               </div>
-
               {posGroupedItems.length === 0 ? (
                 <div className="empty-state"><p>No items match your filter.</p></div>
               ) : (
@@ -993,23 +1212,15 @@ function EmployeeDashboard({ user, onLogout }) {
               )}
             </div>
 
-            {/* Right: cart */}
             <div className="pos-cart-panel">
               <div className="pos-cart-header">
                 <h3>Current Order</h3>
-                {posCart.length > 0 && (
-                  <button className="pos-clear-btn" onClick={posClear}><XIcon /> Clear</button>
-                )}
+                {posCart.length > 0 && (<button className="pos-clear-btn" onClick={posClear}><XIcon /> Clear</button>)}
               </div>
-
               <div className="pos-cart-inputs">
-                <input
-                  type="text"
-                  placeholder="Walk-in customer name (optional)"
-                  value={posWalkInName}
-                  onChange={(e) => setPosWalkInName(e.target.value)}
-                  className="pos-walkin-input"
-                />
+                <input type="text" placeholder="Walk-in customer name (optional)"
+                  value={posWalkInName} onChange={(e) => setPosWalkInName(e.target.value)}
+                  className="pos-walkin-input" />
                 <div className="pos-order-type">
                   {['dine-in', 'takeout'].map(t => (
                     <button key={t} className={`pos-type-btn ${posOrderType === t ? 'active' : ''}`} onClick={() => setPosOrderType(t)}>
@@ -1025,7 +1236,6 @@ function EmployeeDashboard({ user, onLogout }) {
                   ))}
                 </div>
               </div>
-
               <div className="pos-cart-items">
                 {posCart.length === 0 ? (
                   <p className="pos-empty">Tap menu items to add them here.</p>
@@ -1047,19 +1257,16 @@ function EmployeeDashboard({ user, onLogout }) {
                   ))
                 )}
               </div>
-
               <div className="pos-cart-totals">
                 <div className="pos-total-row"><span>Subtotal</span><span>₱{posSubtotal.toFixed(2)}</span></div>
                 <div className="pos-total-row pos-grand-total"><span>Total</span><span>₱{posTotal.toFixed(2)}</span></div>
               </div>
-
               <button className="pos-checkout-btn" disabled={posCart.length === 0 || posSubmitting} onClick={posCheckout}>
                 {posSubmitting ? 'Processing...' : `Checkout (₱${posTotal.toFixed(2)})`}
               </button>
-
               {posLastOrder && (
                 <div className="pos-last-order">
-                  ✅ Last order: #{posLastOrder.order_number || posLastOrder.id.slice(0, 8)} — ₱{Number(posLastOrder.total_amount).toFixed(2)}
+                  ✅ Last: #{posLastOrder.order_number || posLastOrder.id.slice(0, 8)} — ₱{Number(posLastOrder.total_amount).toFixed(2)}
                 </div>
               )}
             </div>
@@ -1067,44 +1274,32 @@ function EmployeeDashboard({ user, onLogout }) {
         </div>
       )}
 
-      {/* ============================================
-          ADD PRODUCT VIEW
-      ============================================ */}
+      {/* ========== ADD PRODUCT VIEW ========== */}
       {activeTab === 'add-product' && (
         <div className="employee-add-product-view">
           <div className="add-product-form-card">
             <h2>Add New Product</h2>
-
-            {storageError && (
-              <div className="form-warning">⚠️ Storage issue: {storageError}</div>
-            )}
-
+            {storageError && (<div className="form-warning">⚠️ Storage issue: {storageError}</div>)}
             <form onSubmit={handleAddProduct} className="add-product-form">
               <div className="form-group">
                 <label>Product Name *</label>
                 <input type="text" value={uploadForm.name} onChange={(e) => setUploadForm({ ...uploadForm, name: e.target.value })} placeholder="e.g. Caramel Macchiato" required />
               </div>
-
               <div className="form-group">
                 <label>Category *</label>
                 <select value={uploadForm.category_id} onChange={(e) => setUploadForm({ ...uploadForm, category_id: e.target.value })} required>
                   <option value="">— Select category —</option>
-                  {categories.map(c => (
-                    <option key={c.id} value={c.id}>{c.icon} {c.name}</option>
-                  ))}
+                  {categories.map(c => (<option key={c.id} value={c.id}>{c.icon} {c.name}</option>))}
                 </select>
               </div>
-
               <div className="form-group">
                 <label>Price (₱) *</label>
                 <input type="number" min="1" step="0.01" value={uploadForm.price} onChange={(e) => setUploadForm({ ...uploadForm, price: e.target.value })} placeholder="0.00" required />
               </div>
-
               <div className="form-group">
                 <label>Description</label>
                 <textarea value={uploadForm.description} onChange={(e) => setUploadForm({ ...uploadForm, description: e.target.value })} placeholder="Short description..." rows={3} />
               </div>
-
               <div className="form-group">
                 <label>Product Image *</label>
                 <input type="file" accept="image/*" onChange={handleImageSelect} className="file-input-hidden" id="product-image-input" />
@@ -1120,20 +1315,17 @@ function EmployeeDashboard({ user, onLogout }) {
                   )}
                 </label>
               </div>
-
               <div className="form-group form-checkbox">
                 <label>
                   <input type="checkbox" checked={uploadForm.is_available} onChange={(e) => setUploadForm({ ...uploadForm, is_available: e.target.checked })} />
                   Available for sale
                 </label>
               </div>
-
               {uploading && (
                 <div className="upload-progress-bar">
                   <div className="upload-progress-fill" style={{ width: `${uploadProgress}%` }} />
                 </div>
               )}
-
               <button type="submit" className="btn-save-product" disabled={uploading}>
                 {uploading ? `Uploading… ${uploadProgress}%` : <><SaveIcon /> Save Product</>}
               </button>
@@ -1142,14 +1334,10 @@ function EmployeeDashboard({ user, onLogout }) {
         </div>
       )}
 
-      {/* ============================================
-          SALES VIEW
-      ============================================ */}
+      {/* ========== SALES VIEW ========== */}
       {activeTab === 'sales' && <SalesAnalyticsPanel />}
 
-      {/* ============================================
-          PROFILE VIEW
-      ============================================ */}
+      {/* ========== PROFILE VIEW ========== */}
       {activeTab === 'profile' && (
         <div className="employee-profile-view">
           <div className="profile-container">
@@ -1160,10 +1348,8 @@ function EmployeeDashboard({ user, onLogout }) {
                 <p>Manage your account</p>
               </div>
             </div>
-
             {profileSuccess && <div className="profile-success">✅ {profileSuccess}</div>}
             {profileError && <div className="profile-error">❌ {profileError}</div>}
-
             <div className="profile-grid">
               <div className="profile-card">
                 <div className="profile-card-header">
@@ -1194,7 +1380,6 @@ function EmployeeDashboard({ user, onLogout }) {
                   </div>
                 )}
               </div>
-
               <div className="profile-card">
                 <div className="profile-card-header"><h3>🔒 Change Password</h3></div>
                 <form onSubmit={handlePasswordUpdate} className="profile-form">
@@ -1208,61 +1393,124 @@ function EmployeeDashboard({ user, onLogout }) {
           </div>
         </div>
       )}
-            {/* ============================================
-          RECEIPT VIEWER MODAL
-      ============================================ */}
-      {receiptViewerUrl && (
-        <div className="receipt-modal-overlay" onClick={() => setReceiptViewerUrl(null)}>
-          <div className="receipt-modal-content" onClick={(e) => e.stopPropagation()}>
-            <button className="receipt-modal-close" onClick={() => setReceiptViewerUrl(null)}>×</button>
-            <h3>Payment Proof</h3>
-            <img src={receiptViewerUrl} alt="Receipt" className="receipt-modal-image" />
+            {/* ========== DRIVER ASSIGN MODAL ========== */}
+      {assigningOrder && (
+        <div className="emp-modal-overlay" onClick={closeAssignDriver}>
+          <div className="emp-modal emp-driver-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="emp-modal-header">
+              <h3>
+                <TruckIcon /> Assign Driver
+              </h3>
+              <button className="emp-modal-close" onClick={closeAssignDriver}>×</button>
+            </div>
+
+            <div className="emp-driver-modal-body">
+              <div className="emp-driver-order-info">
+                <div><strong>Order:</strong> #{assigningOrder.order_number || assigningOrder.id.slice(0, 8)}</div>
+                <div><strong>Customer:</strong> {assigningOrder.users?.name || assigningOrder.walk_in_name || 'Guest'}</div>
+                <div><strong>Delivery to:</strong> {assigningOrder.delivery_zone || assigningOrder.delivery_address || '—'}</div>
+                <div><strong>Total:</strong> ₱{Number(assigningOrder.total_amount).toFixed(2)}</div>
+              </div>
+
+              <div className="emp-driver-list-label">Select a driver:</div>
+
+              {driversLoading ? (
+                <div className="emp-driver-loading">Loading drivers...</div>
+              ) : drivers.length === 0 ? (
+                <div className="emp-driver-empty">
+                  <p>No drivers available.</p>
+                  <p className="emp-driver-empty-hint">
+                    Ask the owner to create a driver account from the Owner Dashboard → Staff.
+                  </p>
+                </div>
+              ) : (
+                <div className="emp-driver-list">
+                  {drivers.map(driver => (
+                    <label key={driver.id} className={`emp-driver-option ${selectedDriverId === driver.id ? 'selected' : ''}`}>
+                      <input
+                        type="radio"
+                        name="driver"
+                        value={driver.id}
+                        checked={selectedDriverId === driver.id}
+                        onChange={(e) => setSelectedDriverId(e.target.value)}
+                      />
+                      <div className="emp-driver-avatar">
+                        {driver.name?.charAt(0).toUpperCase() || 'D'}
+                      </div>
+                      <div className="emp-driver-info">
+                        <div className="emp-driver-name">{driver.name}</div>
+                        <div className="emp-driver-email">{driver.email}</div>
+                      </div>
+                      {selectedDriverId === driver.id && (<span className="emp-driver-check">✓</span>)}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="emp-modal-actions">
+              <button className="emp-btn emp-btn-secondary" onClick={closeAssignDriver} disabled={assignLoading}>
+                Cancel
+              </button>
+              <button className="emp-btn emp-btn-primary" onClick={assignDriver} disabled={assignLoading || !selectedDriverId}>
+                {assignLoading ? '⏳ Assigning...' : '✅ Assign Driver'}
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* ============================================
-          REVIEW MODAL
-      ============================================ */}
+      {/* ========== RECEIPT VIEWER MODAL ========== */}
+      {receiptViewerUrl && (
+        <div className="emp-modal-overlay" onClick={() => setReceiptViewerUrl(null)}>
+          <div className="emp-modal emp-receipt-modal" onClick={(e) => e.stopPropagation()}>
+            <button className="emp-modal-close emp-receipt-close" onClick={() => setReceiptViewerUrl(null)}>×</button>
+            <h3>Payment Proof</h3>
+            <img src={receiptViewerUrl} alt="Receipt" className="emp-receipt-image" />
+          </div>
+        </div>
+      )}
+
+      {/* ========== REVIEW PAYMENT MODAL ========== */}
       {reviewOrder && (
-        <div className="review-modal-overlay" onClick={closeReviewModal}>
-          <div className="review-modal-content" onClick={(e) => e.stopPropagation()}>
-            <button className="review-modal-close" onClick={closeReviewModal}>×</button>
+        <div className="emp-modal-overlay" onClick={closeReviewModal}>
+          <div className="emp-modal emp-review-modal" onClick={(e) => e.stopPropagation()}>
+            <button className="emp-modal-close" onClick={closeReviewModal}>×</button>
             <h3>Review Payment — #{reviewOrder.order_number || reviewOrder.id.slice(0, 8)}</h3>
 
-            <div className="review-modal-body">
-              <div className="review-modal-left">
-                {getReceiptUrl(reviewOrder) && (
-                  <img src={getReceiptUrl(reviewOrder)} alt="Payment proof" className="review-modal-image" />
+            <div className="emp-review-body">
+              <div className="emp-review-left">
+                {getReceiptUrl(reviewOrder) ? (
+                  <img src={getReceiptUrl(reviewOrder)} alt="Payment proof" className="emp-review-image" />
+                ) : (
+                  <div className="emp-review-no-image">No receipt uploaded</div>
                 )}
               </div>
 
-              <div className="review-modal-right">
-                <div className="review-summary">
-                  <div><strong>Total:</strong> ₱{Number(reviewOrder.total_amount).toFixed(2)}</div>
-                  <div><strong>Method:</strong> {reviewOrder.payment_method || '—'}</div>
+              <div className="emp-review-right">
+                <div className="emp-review-summary">
+                  <div className="emp-review-row"><span>Total</span><strong>₱{Number(reviewOrder.total_amount).toFixed(2)}</strong></div>
+                  <div className="emp-review-row"><span>Method</span><strong>{reviewOrder.payment_method || '—'}</strong></div>
                   {Number(reviewOrder.delivery_fee) > 0 && (
-                    <div><strong>Delivery Fee:</strong> ₱{Number(reviewOrder.delivery_fee).toFixed(2)}</div>
+                    <div className="emp-review-row"><span>Delivery Fee</span><strong>₱{Number(reviewOrder.delivery_fee).toFixed(2)}</strong></div>
                   )}
                 </div>
 
-                <div className="review-ocr-block">
+                <div className="emp-review-ocr">
                   <h4>OCR Extraction</h4>
                   {reviewOcrRunning ? (
                     <p>⏳ Reading receipt…</p>
                   ) : reviewOcrError ? (
-                    <p className="review-ocr-error">{reviewOcrError}</p>
+                    <p className="emp-ocr-error">{reviewOcrError}</p>
                   ) : reviewOcr ? (
                     <>
-                      <div className="review-ocr-fields">
-                        <div><span>Amount</span><strong>{reviewOcr.amount !== null ? `₱${reviewOcr.amount.toFixed(2)}` : 'Not detected'}</strong></div>
-                        <div><span>Reference</span><strong>{reviewOcr.reference || 'Not detected'}</strong></div>
-                        <div><span>Sender</span><strong>{reviewOcr.accountNumber || 'Not detected'}</strong></div>
-                        <div><span>Date</span><strong>{reviewOcr.transactionDate || 'Not detected'}</strong></div>
-                        <div><span>Time</span><strong>{reviewOcr.transactionTime || 'Not detected'}</strong></div>
+                      <div className="emp-ocr-fields">
+                        <div><span>Amount</span><strong>{reviewOcr.amount !== null ? `₱${reviewOcr.amount.toFixed(2)}` : '—'}</strong></div>
+                        <div><span>Reference</span><strong>{reviewOcr.reference || '—'}</strong></div>
+                        <div><span>Sender</span><strong>{reviewOcr.accountNumber || '—'}</strong></div>
                       </div>
                       {reviewOcr.amount !== null && Math.abs(reviewOcr.amount - Number(reviewOrder.total_amount)) > 0.01 && (
-                        <p className="review-ocr-warning">⚠️ Amount mismatch!</p>
+                        <p className="emp-ocr-warning">⚠️ Amount mismatch!</p>
                       )}
                     </>
                   ) : (
@@ -1271,28 +1519,26 @@ function EmployeeDashboard({ user, onLogout }) {
                 </div>
 
                 {reviewStatusMsg && (
-                  <div className={`review-status-msg review-status-${reviewStatusMsg.type}`}>
+                  <div className={`emp-review-status emp-review-status-${reviewStatusMsg.type}`}>
                     {reviewStatusMsg.text}
                   </div>
                 )}
               </div>
             </div>
 
-            <div className="review-modal-actions">
-              <button className="btn-reject" onClick={rejectReview} disabled={reviewActionLoading}>
+            <div className="emp-review-actions">
+              <button className="emp-btn emp-btn-danger" onClick={rejectReview} disabled={reviewActionLoading}>
                 ❌ Reject Payment
               </button>
-              <button className="btn-approve" onClick={approveReview} disabled={reviewActionLoading}>
-                ✅ Approve Payment
+              <button className="emp-btn emp-btn-success" onClick={approveReview} disabled={reviewActionLoading}>
+                ✅ Approve & Start Preparing
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ============================================
-          CONFIRM MODAL
-      ============================================ */}
+      {/* ========== CONFIRM MODAL ========== */}
       <ConfirmModal
         isOpen={confirmModal.isOpen}
         title={confirmModal.title}

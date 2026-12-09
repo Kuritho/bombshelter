@@ -569,7 +569,7 @@ export const useEmployees = () => {
       const { data, error } = await supabase
         .from('users')
         .select('*')
-        .eq('role', 'employee')
+        .in('role', ['employee', 'driver'])
         .order('created_at', { ascending: false });
 
       if (error) throw error;
@@ -591,6 +591,8 @@ export const useEmployees = () => {
   // CREATE EMPLOYEE — Admin API + safe profile upsert
   // ============================================
   const createEmployee = async (employeeData) => {
+    const staffRole = employeeData.role === 'driver' ? 'driver' : 'employee';
+
     const SUPABASE_URL = process.env.REACT_APP_SUPABASE_URL;
     const SERVICE_KEY = process.env.REACT_APP_SUPABASE_SERVICE_ROLE_KEY;
 
@@ -623,7 +625,7 @@ export const useEmployees = () => {
           email_confirm: true,
           user_metadata: {
             name: employeeData.name,
-            role: 'employee'
+            role: staffRole
           }
         })
       });
@@ -675,7 +677,7 @@ export const useEmployees = () => {
             body: JSON.stringify({
               name: employeeData.name,
               email: employeeData.email,
-              role: 'employee'
+              role: staffRole
             })
           }
         );
@@ -703,7 +705,7 @@ export const useEmployees = () => {
               id: newUserId,
               email: employeeData.email,
               name: employeeData.name,
-              role: 'employee'
+              role: staffRole
             }])
           }
         );
@@ -726,7 +728,7 @@ export const useEmployees = () => {
         id: newUserId,
         email: employeeData.email,
         name: employeeData.name,
-        role: 'employee'
+        role: staffRole
       };
     } catch (err) {
       console.error('Error creating employee:', err);
