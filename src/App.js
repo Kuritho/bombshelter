@@ -7,6 +7,7 @@ import Login from './components/Login';
 import CustomerDashboard from './components/CustomerDashboard';
 import EmployeeDashboard from './components/EmployeeDashboard';
 import OwnerDashboard from './components/OwnerDashboard';
+import DriverDashboard from './components/DriverDashboard';
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -189,6 +190,16 @@ function App() {
             element={
               isAuthenticated && userRole === 'owner' ? (
                 <OwnerDashboard user={currentUser} onLogout={handleLogout} />
+              ) : (
+                <Navigate to="/" />
+              )
+            }
+          />
+          <Route
+            path="/driver"
+            element={
+              isAuthenticated && userRole === 'driver' ? (
+                <DriverDashboard user={currentUser} onLogout={handleLogout} />
               ) : (
                 <Navigate to="/" />
               )

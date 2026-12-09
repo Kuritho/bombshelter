@@ -114,6 +114,7 @@ const getRoleLabel = (roleKey) => {
   switch (roleKey) {
     case 'customer': return 'Customer';
     case 'employee': return 'Employee';
+    case 'driver': return 'Driver';
     case 'owner': return 'Owner';
     default: return roleKey;
   }
@@ -469,6 +470,7 @@ const Login = ({ onLogin }) => {
                     <select value={role} onChange={(e) => setRole(e.target.value)} className="role-select">
                       <option value="customer">☕ Customer</option>
                       <option value="employee">👨‍🍳 Employee</option>
+                      <option value="driver">🛵 Driver</option>
                       <option value="owner">👑 Owner</option>
                     </select>
                   </div>
