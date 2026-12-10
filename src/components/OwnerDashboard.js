@@ -1,5 +1,6 @@
 // src/components/OwnerDashboard.js
 import React, { useState, useEffect, useMemo } from 'react';
+import * as XLSX from 'xlsx';
 import { supabase } from '../supabaseClient';
 import {
   useMenuItems,
@@ -230,6 +231,186 @@ const formatPaymentMethod = (method) => {
 };
 
 // ============================================
+// EXCEL EXPORT HELPER
+// ============================================
+const exportOwnerAnalyticsToExcel = ({ orders, metrics, analytics, chartData, customers }) => {
+  const wb = XLSX.utils.book_new();
+  const now = new Date();
+  const stamp = now.toISOString().slice(0, 19).replace(/[:T]/g, '-');
+
+  // SHEET 1: Summary
+  const summaryRows = [
+    ['1of1 Coffee — Analytics Report'],
+    ['Generated', now.toLocaleString('en-PH')],
+    [],
+    ['REVENUE SUMMARY'],
+    ['Period', 'Revenue (₱)'],
+    ['Daily', Number(metrics.daily) || 0],
+    ['Monthly', Number(metrics.monthly) || 0],
+    ['Yearly', Number(metrics.yearly) || 0],
+    [],
+    ['ORDER SUMMARY'],
+    ['Status', 'Count'],
+    ['Total Orders', orders.length],
+    ['Pending', orders.filter(o => o.status === 'pending').length],
+    ['Preparing', orders.filter(o => o.status === 'preparing' || o.status === 'processing').length],
+    ['Completed', orders.filter(o => o.status === 'completed').length],
+    ['Cancelled', orders.filter(o => o.status === 'cancelled').length],
+    ['Declined', orders.filter(o => o.status === 'declined').length],
+    [],
+    ['ORDER TYPE BREAKDOWN'],
+    ['Type', 'Count'],
+    ['Dine In', orders.filter(o => o.order_type === 'dine-in' || !o.order_type).length],
+    ['Takeout', orders.filter(o => o.order_type === 'takeout').length],
+    ['Delivery', orders.filter(o => o.order_type === 'delivery').length],
+    [],
+    ['PAYMENT METHOD BREAKDOWN'],
+    ['Method', 'Count', 'Total (₱)'],
+    ['GCash', orders.filter(o => o.payment_method === 'gcash').length,
+      orders.filter(o => o.payment_method === 'gcash').reduce((s, o) => s + Number(o.total_amount || 0), 0)],
+    ['PayMaya', orders.filter(o => o.payment_method === 'paymaya').length,
+      orders.filter(o => o.payment_method === 'paymaya').reduce((s, o) => s + Number(o.total_amount || 0), 0)],
+    ['Cash', orders.filter(o => o.payment_method === 'cash').length,
+      orders.filter(o => o.payment_method === 'cash').reduce((s, o) => s + Number(o.total_amount || 0), 0)],
+  ];
+  const summarySheet = XLSX.utils.aoa_to_sheet(summaryRows);
+  summarySheet['!cols'] = [{ wch: 30 }, { wch: 20 }, { wch: 20 }];
+  XLSX.utils.book_append_sheet(wb, summarySheet, 'Summary');
+
+  // SHEET 2: Orders
+  const orderRows = [
+    ['Order #', 'Date', 'Customer', 'Email', 'Type', 'Status', 'Payment Method', 'Payment Status',
+      'Items', 'Subtotal (₱)', 'Delivery Fee (₱)', 'Total (₱)', 'Delivery Zone', 'Delivery Address']
+  ];
+  orders.forEach(o => {
+    const itemsCount = (o.order_items || []).reduce((s, i) => s + (i.quantity || 0), 0);
+    const itemsNames = (o.order_items || [])
+      .map(i => `${i.menu_items?.name || 'Item'} ×${i.quantity}`)
+      .join('; ');
+    orderRows.push([
+      o.order_number || o.id.slice(0, 8),
+      new Date(o.created_at).toLocaleString('en-PH'),
+      o.users?.name || o.walk_in_name || 'Guest',
+      o.users?.email || '—',
+      o.order_type === 'takeout' ? 'Takeout' : o.order_type === 'delivery' ? 'Delivery' : 'Dine In',
+      o.status,
+      o.payment_method || '—',
+      o.payment_status || '—',
+      itemsCount,
+      (Number(o.total_amount) - Number(o.delivery_fee || 0)).toFixed(2),
+      Number(o.delivery_fee || 0).toFixed(2),
+      Number(o.total_amount || 0).toFixed(2),
+      o.delivery_zone || '—',
+      o.delivery_address || '—',
+    ]);
+    orderRows.push([
+      '', '', '', '', '', '', '', `↳ ${itemsNames}`, '', '', '', '', '', ''
+    ]);
+  });
+  const ordersSheet = XLSX.utils.aoa_to_sheet(orderRows);
+  ordersSheet['!cols'] = [
+    { wch: 12 }, { wch: 22 }, { wch: 20 }, { wch: 24 },
+    { wch: 10 }, { wch: 12 }, { wch: 14 }, { wch: 14 },
+    { wch: 8 }, { wch: 14 }, { wch: 14 }, { wch: 14 },
+    { wch: 22 }, { wch: 30 },
+  ];
+  XLSX.utils.book_append_sheet(wb, ordersSheet, 'Orders');
+
+  // SHEET 3: Daily Sales
+  const byDay = {};
+  orders.filter(o => o.status === 'completed').forEach(o => {
+    const key = new Date(o.created_at).toISOString().slice(0, 10);
+    if (!byDay[key]) byDay[key] = { orders: 0, items: 0, total: 0 };
+    byDay[key].orders += 1;
+    byDay[key].items += (o.order_items || []).reduce((s, i) => s + i.quantity, 0);
+    byDay[key].total += Number(o.total_amount || 0);
+  });
+  const dayRows = [['Date', 'Orders', 'Items Sold', 'Revenue (₱)']];
+  Object.entries(byDay).sort(([a], [b]) => b.localeCompare(a)).forEach(([date, data]) => {
+    dayRows.push([date, data.orders, data.items, data.total.toFixed(2)]);
+  });
+  const daySheet = XLSX.utils.aoa_to_sheet(dayRows);
+  daySheet['!cols'] = [{ wch: 14 }, { wch: 10 }, { wch: 12 }, { wch: 16 }];
+  XLSX.utils.book_append_sheet(wb, daySheet, 'Daily Sales');
+
+  // SHEET 4: Monthly Sales
+  const byMonth = {};
+  orders.filter(o => o.status === 'completed').forEach(o => {
+    const key = new Date(o.created_at).toISOString().slice(0, 7);
+    if (!byMonth[key]) byMonth[key] = { orders: 0, items: 0, total: 0 };
+    byMonth[key].orders += 1;
+    byMonth[key].items += (o.order_items || []).reduce((s, i) => s + i.quantity, 0);
+    byMonth[key].total += Number(o.total_amount || 0);
+  });
+  const monthRows = [['Month', 'Orders', 'Items Sold', 'Revenue (₱)']];
+  Object.entries(byMonth).sort(([a], [b]) => b.localeCompare(a)).forEach(([month, data]) => {
+    monthRows.push([month, data.orders, data.items, data.total.toFixed(2)]);
+  });
+  const monthSheet = XLSX.utils.aoa_to_sheet(monthRows);
+  monthSheet['!cols'] = [{ wch: 14 }, { wch: 10 }, { wch: 12 }, { wch: 16 }];
+  XLSX.utils.book_append_sheet(wb, monthSheet, 'Monthly Sales');
+
+  // SHEET 5: Yearly Sales
+  const byYear = {};
+  orders.filter(o => o.status === 'completed').forEach(o => {
+    const key = new Date(o.created_at).toISOString().slice(0, 4);
+    if (!byYear[key]) byYear[key] = { orders: 0, items: 0, total: 0 };
+    byYear[key].orders += 1;
+    byYear[key].items += (o.order_items || []).reduce((s, i) => s + i.quantity, 0);
+    byYear[key].total += Number(o.total_amount || 0);
+  });
+  const yearRows = [['Year', 'Orders', 'Items Sold', 'Revenue (₱)']];
+  Object.entries(byYear).sort(([a], [b]) => b.localeCompare(a)).forEach(([year, data]) => {
+    yearRows.push([year, data.orders, data.items, data.total.toFixed(2)]);
+  });
+  const yearSheet = XLSX.utils.aoa_to_sheet(yearRows);
+  yearSheet['!cols'] = [{ wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 16 }];
+  XLSX.utils.book_append_sheet(wb, yearSheet, 'Yearly Sales');
+
+  // SHEET 6: Product Rankings
+  const productRows = [
+    ['Product Rankings'],
+    [],
+    ['TOP 3 BEST SELLERS'],
+    ['Rank', 'Product', 'Category', 'Sold'],
+  ];
+  analytics.best.forEach((p, i) => productRows.push([i + 1, p.name, p.category, p.sales]));
+  productRows.push([], ['TOP 3 LEAST SELLERS'], ['Rank', 'Product', 'Category', 'Sold']);
+  analytics.worst.forEach((p, i) => productRows.push([i + 1, p.name, p.category, p.sales]));
+  const productSheet = XLSX.utils.aoa_to_sheet(productRows);
+  productSheet['!cols'] = [{ wch: 8 }, { wch: 28 }, { wch: 16 }, { wch: 10 }];
+  XLSX.utils.book_append_sheet(wb, productSheet, 'Product Rankings');
+
+  // SHEET 7: 7-Day Chart
+  const chartRows = [['Day', 'Revenue (₱)']];
+  chartData.forEach(d => chartRows.push([d.day, d.amount.toFixed(2)]));
+  const chartSheet = XLSX.utils.aoa_to_sheet(chartRows);
+  chartSheet['!cols'] = [{ wch: 10 }, { wch: 16 }];
+  XLSX.utils.book_append_sheet(wb, chartSheet, '7-Day Chart');
+
+  // SHEET 8: Customers
+  const custRows = [['Name', 'Email', 'Joined', 'Total Orders', 'Completed Orders', 'Total Spent (₱)']];
+  (customers || []).forEach(c => {
+    custRows.push([
+      c.name || 'Unnamed',
+      c.email || '—',
+      c.created_at ? new Date(c.created_at).toLocaleDateString('en-PH') : 'N/A',
+      c.total_orders || 0,
+      c.completed_orders || 0,
+      Number(c.total_spent || 0).toFixed(2),
+    ]);
+  });
+  const custSheet = XLSX.utils.aoa_to_sheet(custRows);
+  custSheet['!cols'] = [{ wch: 22 }, { wch: 26 }, { wch: 14 }, { wch: 12 }, { wch: 16 }, { wch: 16 }];
+  XLSX.utils.book_append_sheet(wb, custSheet, 'Customers');
+
+  // SAVE
+  const filename = `1of1-Coffee-Analytics-${stamp}.xlsx`;
+  XLSX.writeFile(wb, filename);
+  return filename;
+};
+
+// ============================================
 // CONFIRMATION MODAL
 // ============================================
 function ConfirmModal({
@@ -281,6 +462,7 @@ function SuccessModal({ isOpen, title, message, email, onClose }) {
     </div>
   );
 }
+
 // ============================================
 // MAIN COMPONENT
 // ============================================
@@ -339,6 +521,9 @@ function OwnerDashboard({ user, onLogout }) {
   });
 
   const [menuCategoryFilter, setMenuCategoryFilter] = useState('all');
+
+  // Excel export
+  const [exporting, setExporting] = useState(false);
 
   // Confirmation modal
   const [confirmModal, setConfirmModal] = useState({
@@ -898,6 +1083,33 @@ function OwnerDashboard({ user, onLogout }) {
   };
 
   // ============================================
+  // EXCEL EXPORT HANDLER
+  // ============================================
+  const handleExportExcel = async () => {
+    try {
+      setExporting(true);
+      if (typeof fetchCustomers === 'function') {
+        await fetchCustomers();
+      }
+      await new Promise(r => setTimeout(r, 200));
+
+      const filename = exportOwnerAnalyticsToExcel({
+        orders,
+        metrics,
+        analytics,
+        chartData,
+        customers,
+      });
+      alert(`✅ Exported to ${filename}`);
+    } catch (err) {
+      console.error('Export failed:', err);
+      alert('❌ Export failed: ' + err.message);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  // ============================================
   // FILTERS AND METRICS (memoized)
   // ============================================
   const filteredOrders = useMemo(() => {
@@ -982,6 +1194,7 @@ function OwnerDashboard({ user, onLogout }) {
     if (value > 0) return <span className="metric-trend trend-up"><TrendingUpIcon /> +{value}% vs last period</span>;
     return <span className="metric-trend trend-down"><TrendingDownIcon /> {value}% vs last period</span>;
   };
+
     // ============================================
   // RENDER
   // ============================================
@@ -1058,6 +1271,13 @@ function OwnerDashboard({ user, onLogout }) {
       ============================================ */}
       {activeTab === 'orders' && (
         <div className="orders-section">
+          <div className="owner-export-bar">
+            <h2>Overview</h2>
+            <button className="btn-export-excel" onClick={handleExportExcel} disabled={exporting}>
+              {exporting ? '⏳ Exporting…' : '📊 Export to Excel'}
+            </button>
+          </div>
+
           <div className="metrics-grid">
             <div className="metric-card">
               <div className="metric-icon">📋</div>
@@ -1589,7 +1809,13 @@ function OwnerDashboard({ user, onLogout }) {
       ============================================ */}
       {activeTab === 'analytics' && (
         <div className="analytics-section">
-          <h2>Sales Analytics</h2>
+          <div className="analytics-header-row">
+            <h2>Sales Analytics</h2>
+            <button className="btn-export-excel" onClick={handleExportExcel} disabled={exporting}>
+              {exporting ? '⏳ Exporting…' : '📊 Export to Excel'}
+            </button>
+          </div>
+
           <div className="metrics-grid">
             <div className="metric-card">
               <span className="metric-title">Daily Revenue</span>
@@ -1662,8 +1888,7 @@ function OwnerDashboard({ user, onLogout }) {
           </div>
         </div>
       )}
-
-      {/* ============================================
+            {/* ============================================
           FEEDBACK TAB
       ============================================ */}
       {activeTab === 'feedback' && (
@@ -1751,7 +1976,8 @@ function OwnerDashboard({ user, onLogout }) {
           </div>
         </div>
       )}
-            {/* ============================================
+
+      {/* ============================================
           EMPLOYEES TAB
       ============================================ */}
       {activeTab === 'employees' && (
@@ -1841,9 +2067,14 @@ function OwnerDashboard({ user, onLogout }) {
               <h2>Customer Directory</h2>
               <p className="customers-subtitle">View all registered customers and their activity</p>
             </div>
-            <button className="btn btn-secondary btn-sm" onClick={fetchCustomers} disabled={loadingCustomers}>
-              {loadingCustomers ? '⏳ Loading...' : '🔄 Refresh'}
-            </button>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button className="btn-export-excel" onClick={handleExportExcel} disabled={exporting}>
+                {exporting ? '⏳ Exporting…' : '📊 Export'}
+              </button>
+              <button className="btn btn-secondary btn-sm" onClick={fetchCustomers} disabled={loadingCustomers}>
+                {loadingCustomers ? '⏳ Loading...' : '🔄 Refresh'}
+              </button>
+            </div>
           </div>
           <div className="customers-stats-grid">
             <div className="customer-stat-card">

@@ -3309,3 +3309,78 @@
 .owner-best-sellers-empty { padding: 1rem; border-radius: 10px; background: #fff; color: #8b7569; font-size: .9rem; }
 @media (max-width: 900px) { .owner-best-sellers-grid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .owner-best-sellers-heading { align-items: flex-start; flex-direction: column; } }
+
+/* ============================================
+   EXCEL EXPORT
+   ============================================ */
+.owner-export-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.25rem;
+  padding: 0 0 0.5rem;
+}
+
+.owner-export-bar h2 {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.4rem;
+  color: var(--od-text, #f8fafc);
+}
+
+.analytics-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+}
+
+.analytics-header-row h2 {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.6rem;
+  color: var(--od-text, #f8fafc);
+  margin: 0;
+}
+
+.btn-export-excel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1.2rem;
+  background: linear-gradient(135deg, #10b981, #059669);
+  border: none;
+  border-radius: 10px;
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3);
+  white-space: nowrap;
+}
+
+.btn-export-excel:hover:not(:disabled) {
+  background: linear-gradient(135deg, #059669, #047857);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(16, 185, 129, 0.45);
+}
+
+.btn-export-excel:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+@media (max-width: 640px) {
+  .owner-export-bar,
+  .analytics-header-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+  .btn-export-excel {
+    width: 100%;
+    justify-content: center;
+  }
+}
