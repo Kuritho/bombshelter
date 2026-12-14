@@ -1,66 +1,86 @@
 // src/components/DriverDashboard.js
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { supabase } from '../supabaseClient';
-import { MapContainer, TileLayer, Marker, Popup, Polyline } from 'react-leaflet';
-import 'leaflet/dist/leaflet.css';
 import { createWorker } from 'tesseract.js';
+import LiveTrackingMap from './LiveTrackingMap';
 import './DriverDashboard.css';
-
-import L from 'leaflet';
-import iconRetinaUrl from 'leaflet/dist/images/marker-icon-2x.png';
-import iconUrl from 'leaflet/dist/images/marker-icon.png';
-import shadowUrl from 'leaflet/dist/images/marker-shadow.png';
-
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({ iconRetinaUrl, iconUrl, shadowUrl });
-
-// ============================================
-// STORE ORIGIN — 1of1 Coffee, Crossing Mangga, Kidapawan
-// Update these if the store moves.
-// ============================================
-const STORE_LAT = 7.0084;
-const STORE_LNG = 125.0893;
-
-// ============================================
-// MARKER ICONS
-// ============================================
-const driverIcon = new L.Icon({
-  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-green.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
-  iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41]
-});
-const customerIcon = new L.Icon({
-  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
-  iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41]
-});
-const storeIcon = new L.Icon({
-  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
-  iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41]
-});
+import './LiveTrackingMap.css';
 
 // ============================================
 // ICONS
 // ============================================
-const LogOutIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>);
+const LogOutIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+    <polyline points="16 17 21 12 16 7"/>
+    <line x1="21" y1="12" x2="9" y2="12"/>
+  </svg>
+);
 
-const MapPinIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>);
+const MapPinIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+    <circle cx="12" cy="10" r="3"/>
+  </svg>
+);
 
-const TruckIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>);
+const TruckIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="1" y="3" width="15" height="13"/>
+    <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/>
+    <circle cx="5.5" cy="18.5" r="2.5"/>
+    <circle cx="18.5" cy="18.5" r="2.5"/>
+  </svg>
+);
 
-const PhoneIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>);
+const PhoneIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+  </svg>
+);
 
-const NavigationIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>);
+const NavigationIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polygon points="3 11 22 2 13 21 11 13 3 11"/>
+  </svg>
+);
 
-const CameraIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>);
+const CameraIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+    <circle cx="12" cy="13" r="4"/>
+  </svg>
+);
 
-const KeyIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>);
+const KeyIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>
+  </svg>
+);
 
-const RefreshIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>);
+const RefreshIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="23 4 23 10 17 10"/>
+    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+  </svg>
+);
+
+const CheckIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="20 6 9 17 4 12"/>
+  </svg>
+);
+
+const XIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="18" y1="6" x2="6" y2="18"/>
+    <line x1="6" y1="6" x2="18" y2="18"/>
+  </svg>
+);
 
 // ============================================
 // GEOCODING FALLBACK (Nominatim / OpenStreetMap)
+// Only runs if order has no delivery_lat/lng saved.
 // ============================================
 const geocodeAddress = async (address) => {
   if (!address) return null;
@@ -93,25 +113,17 @@ const fetchRoute = async (from, to) => {
     if (!res.ok) throw new Error(`Routing failed: ${res.status}`);
     const data = await res.json();
     if (!data.routes || data.routes.length === 0) throw new Error('No route found');
-
     const route = data.routes[0];
-    // OSRM returns [lng, lat] — Leaflet needs [lat, lng]
-    const geometry = route.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
-    const steps = (route.legs?.[0]?.steps || []).map((s) => ({
-      instruction: s.name
-        ? `${s.maneuver?.type || 'Continue'} on ${s.name}`
-        : s.maneuver?.type || 'Continue',
-      distance: s.distance,
-      duration: s.duration,
-      type: s.maneuver?.type,
-      modifier: s.maneuver?.modifier,
-    }));
-
     return {
-      geometry,
+      geometry: route.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
       distanceKm: route.distance / 1000,
       durationMin: Math.round(route.duration / 60),
-      steps,
+      steps: (route.legs?.[0]?.steps || []).map(s => ({
+        instruction: s.name ? `${s.maneuver?.type || 'Continue'} on ${s.name}` : s.maneuver?.type || 'Continue',
+        distance: s.distance,
+        type: s.maneuver?.type,
+        modifier: s.maneuver?.modifier,
+      })),
     };
   } catch (err) {
     console.warn('Route fetch failed:', err);
@@ -120,173 +132,26 @@ const fetchRoute = async (from, to) => {
 };
 
 // ============================================
-// MAP SECTION with real driving route
-// ============================================
-function MapSection({ selectedOrder, myLocation, onRouteChange }) {
-  const [route, setRoute] = useState(null);
-  const [routeLoading, setRouteLoading] = useState(false);
-  const [routeError, setRouteError] = useState(null);
-
-  const hasCustomerCoords =
-    selectedOrder?.delivery_lat != null &&
-    selectedOrder?.delivery_lng != null &&
-    !isNaN(Number(selectedOrder.delivery_lat)) &&
-    !isNaN(Number(selectedOrder.delivery_lng));
-
-  const storePos = [STORE_LAT, STORE_LNG];
-  const customerPos = hasCustomerCoords
-    ? [Number(selectedOrder.delivery_lat), Number(selectedOrder.delivery_lng)]
-    : null;
-
-  const center = customerPos
-    ? [(storePos[0] + customerPos[0]) / 2, (storePos[1] + customerPos[1]) / 2]
-    : storePos;
-
-  // Fetch driving route whenever customer coords change
-  useEffect(() => {
-    if (!customerPos) {
-      setRoute(null);
-      onRouteChange?.(null);
-      return;
-    }
-    let cancelled = false;
-    setRouteLoading(true);
-    setRouteError(null);
-
-    fetchRoute(storePos, customerPos)
-      .then((r) => {
-        if (cancelled) return;
-        if (r) {
-          setRoute(r);
-          onRouteChange?.(r);
-        } else {
-          setRouteError('Could not compute route. Showing straight line.');
-          onRouteChange?.(null);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setRouteLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedOrder?.id, selectedOrder?.delivery_lat, selectedOrder?.delivery_lng]);
-
-  const mapsUrl = customerPos
-    ? `https://www.google.com/maps/dir/?api=1&origin=${STORE_LAT},${STORE_LNG}&destination=${selectedOrder.delivery_lat},${selectedOrder.delivery_lng}`
-    : `https://www.google.com/maps/dir/?api=1&origin=${STORE_LAT},${STORE_LNG}&destination=${encodeURIComponent(
-        `${selectedOrder?.delivery_address || selectedOrder?.delivery_zone || ''}, Kidapawan City`
-      )}`;
-
-  return (
-    <div className="map-section">
-      <MapContainer
-        key={selectedOrder?.id || 'map'}
-        center={center}
-        zoom={13}
-        style={{ height: '100%', width: '100%', minHeight: '420px' }}
-        scrollWheelZoom
-        whenCreated={(map) => setTimeout(() => map.invalidateSize(), 100)}
-      >
-        {/* Free OpenStreetMap tiles — no API key */}
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-          maxZoom={19}
-        />
-
-        {/* Store marker */}
-        <Marker position={storePos} icon={storeIcon}>
-          <Popup>
-            <strong>🏪 1of1 Coffee</strong><br />
-            Crossing Mangga, Kidapawan
-          </Popup>
-        </Marker>
-
-        {/* Customer marker */}
-        {customerPos && (
-          <Marker position={customerPos} icon={customerIcon}>
-            <Popup>
-              <strong>📍 Customer</strong><br />
-              {selectedOrder.delivery_zone || selectedOrder.delivery_address || '—'}
-            </Popup>
-          </Marker>
-        )}
-
-        {/* Driver's live location */}
-        {myLocation && (
-          <Marker position={myLocation} icon={driverIcon}>
-            <Popup><strong>🚗 You are here</strong></Popup>
-          </Marker>
-        )}
-
-        {/* Real driving route (from OSRM) */}
-        {route?.geometry && (
-          <Polyline positions={route.geometry} color="#3b82f6" weight={5} opacity={0.85} />
-        )}
-
-        {/* Fallback straight line */}
-        {!route && customerPos && (
-          <Polyline
-            positions={[storePos, customerPos]}
-            color="#94a3b8" weight={3} opacity={0.5} dashArray="8, 12"
-          />
-        )}
-      </MapContainer>
-
-      {/* Route info overlay */}
-      {routeLoading && (
-        <div className="route-info-overlay">
-          <span className="route-spinner" /> Computing route…
-        </div>
-      )}
-
-      {!routeLoading && route && (
-        <div className="route-info-overlay success">
-          🛣️ <strong>{route.distanceKm.toFixed(1)} km</strong>
-          <span className="route-sep">·</span>
-          ⏱️ <strong>{route.durationMin} min</strong>
-          <span className="route-sep">·</span>
-          {route.steps.length} turns
-        </div>
-      )}
-
-      {!routeLoading && routeError && (
-        <div className="route-info-overlay error">{routeError}</div>
-      )}
-
-      {!hasCustomerCoords && (
-        <div className="map-warning">
-          ⚠️ No GPS coordinates saved for this order.<br />
-          <small>Open Google Maps and navigate manually.</small>
-        </div>
-      )}
-
-      <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="btn-google-maps">
-        <NavigationIcon /> Open in Google Maps
-      </a>
-    </div>
-  );
-}
-
-// ============================================
 // MAIN COMPONENT
 // ============================================
 export default function DriverDashboard({ user, onLogout }) {
+  // ---- Order list ----
   const [assignedOrders, setAssignedOrders] = useState([]);
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState(null);
+  const [filterTab, setFilterTab] = useState('active');
+
+  // ---- Delivery verification ----
   const [otpInput, setOtpInput] = useState('');
   const [isScanning, setIsScanning] = useState(false);
   const [scanError, setScanError] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [fetchError, setFetchError] = useState(null);
+
+  // ---- Live tracking ----
   const [myLocation, setMyLocation] = useState(null);
   const [isBroadcasting, setIsBroadcasting] = useState(false);
-  const [filterTab, setFilterTab] = useState('active');
-  const [geocoding, setGeocoding] = useState(false);
-  const [currentRoute, setCurrentRoute] = useState(null);
+
+  // ---- Refs ----
   const watchIdRef = useRef(null);
   const workerRef = useRef(null);
 
@@ -349,64 +214,40 @@ export default function DriverDashboard({ user, onLogout }) {
   }, [user?.id]);
 
   // ============================================
-  // AUTO-GEOCODE when order lacks coords
+  // GPS BROADCAST — every position change
   // ============================================
   useEffect(() => {
-    if (!selectedOrder) return;
-    if (selectedOrder.delivery_lat != null && selectedOrder.delivery_lng != null) return;
-    if (!selectedOrder.delivery_address && !selectedOrder.delivery_zone) return;
-
-    let cancelled = false;
-    setGeocoding(true);
-    geocodeAddress(selectedOrder.delivery_address || selectedOrder.delivery_zone)
-      .then((coords) => {
-        if (cancelled || !coords) return;
-        setSelectedOrder((prev) =>
-          prev && prev.id === selectedOrder.id
-            ? { ...prev, delivery_lat: coords.lat, delivery_lng: coords.lng }
-            : prev
-        );
-      })
-      .finally(() => {
-        if (!cancelled) setGeocoding(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedOrder?.id]);
-
-  // ============================================
-  // GPS BROADCAST
-  // ============================================
-  useEffect(() => {
-    if (isBroadcasting && selectedOrder) {
-      if (navigator.geolocation) {
-        watchIdRef.current = navigator.geolocation.watchPosition(
-          (position) => {
-            const { latitude, longitude } = position.coords;
-            setMyLocation([latitude, longitude]);
-            supabase
-              .from('orders')
-              .update({
-                driver_current_lat: latitude,
-                driver_current_lng: longitude,
-                driver_last_ping: new Date().toISOString()
-              })
-              .eq('id', selectedOrder.id)
-              .then();
-          },
-          (err) => console.error('GPS Error:', err),
-          { enableHighAccuracy: true, maximumAge: 10000, timeout: 5000 }
-        );
-      }
-    } else {
+    if (!isBroadcasting || !selectedOrder) {
       if (watchIdRef.current !== null) {
         navigator.geolocation.clearWatch(watchIdRef.current);
         watchIdRef.current = null;
       }
+      return;
     }
+
+    if (!navigator.geolocation) {
+      console.warn('Geolocation not supported');
+      return;
+    }
+
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (position) => {
+        const { latitude, longitude } = position.coords;
+        setMyLocation([latitude, longitude]);
+        supabase
+          .from('orders')
+          .update({
+            driver_current_lat: latitude,
+            driver_current_lng: longitude,
+            driver_last_ping: new Date().toISOString(),
+          })
+          .eq('id', selectedOrder.id)
+          .then(() => {});
+      },
+      (err) => console.error('GPS Error:', err),
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+    );
+
     return () => {
       if (watchIdRef.current !== null) navigator.geolocation.clearWatch(watchIdRef.current);
     };
@@ -416,16 +257,11 @@ export default function DriverDashboard({ user, onLogout }) {
   // ============================================
   // CLEANUP OCR WORKER
   // ============================================
-  useEffect(
-    () => () => {
-      if (workerRef.current) {
-        try {
-          workerRef.current.terminate();
-        } catch (e) {}
-      }
-    },
-    []
-  );
+  useEffect(() => () => {
+    if (workerRef.current) {
+      try { workerRef.current.terminate(); } catch {}
+    }
+  }, []);
 
   // ============================================
   // STATS
@@ -439,7 +275,7 @@ export default function DriverDashboard({ user, onLogout }) {
       total: mine.length,
       available: available.length,
       inTransit: inTransit.length,
-      readyToStart: readyToStart.length
+      readyToStart: readyToStart.length,
     };
   }, [assignedOrders, user.id]);
 
@@ -460,24 +296,17 @@ export default function DriverDashboard({ user, onLogout }) {
     try {
       await supabase.from('orders').update({ driver_id: user.id }).eq('id', selectedOrder.id);
       fetchOrders();
-    } catch (err) {
-      alert(err.message);
-    }
+    } catch (err) { alert(err.message); }
   };
 
   const handleStartDelivery = async () => {
     if (!selectedOrder) return;
     try {
-      await supabase
-        .from('orders')
-        .update({ status: 'out_for_delivery' })
-        .eq('id', selectedOrder.id);
+      await supabase.from('orders').update({ status: 'out_for_delivery' }).eq('id', selectedOrder.id);
       setSelectedOrder({ ...selectedOrder, status: 'out_for_delivery' });
       setIsBroadcasting(true);
       fetchOrders();
-    } catch (err) {
-      alert(err.message);
-    }
+    } catch (err) { alert(err.message); }
   };
 
   const handleScanProof = async (e) => {
@@ -496,15 +325,12 @@ export default function DriverDashboard({ user, onLogout }) {
       const expectedOtp = selectedOrder.delivery_otp?.replace(/\s+/g, '').toUpperCase() || '';
 
       if (expectedOtp && cleanText.includes(expectedOtp)) {
-        await supabase
-          .from('orders')
-          .update({
-            status: 'completed',
-            delivery_proof_url: urlData.publicUrl,
-            driver_current_lat: null,
-            driver_current_lng: null
-          })
-          .eq('id', selectedOrder.id);
+        await supabase.from('orders').update({
+          status: 'completed',
+          delivery_proof_url: urlData.publicUrl,
+          driver_current_lat: null,
+          driver_current_lng: null,
+        }).eq('id', selectedOrder.id);
         alert('✅ Delivery Verified!');
         setIsBroadcasting(false);
         setSelectedOrder(null);
@@ -522,14 +348,11 @@ export default function DriverDashboard({ user, onLogout }) {
 
   const handleManualOtp = async () => {
     if (otpInput.trim().toUpperCase() === selectedOrder.delivery_otp?.toUpperCase()) {
-      await supabase
-        .from('orders')
-        .update({
-          status: 'completed',
-          driver_current_lat: null,
-          driver_current_lng: null
-        })
-        .eq('id', selectedOrder.id);
+      await supabase.from('orders').update({
+        status: 'completed',
+        driver_current_lat: null,
+        driver_current_lng: null,
+      }).eq('id', selectedOrder.id);
       alert('✅ Completed!');
       setIsBroadcasting(false);
       setSelectedOrder(null);
@@ -540,12 +363,12 @@ export default function DriverDashboard({ user, onLogout }) {
     }
   };
 
-  // ============================================
+    // ============================================
   // RENDER
   // ============================================
   return (
     <div className="driver-dashboard">
-      {/* ========== HEADER ========== */}
+      {/* ============ HEADER ============ */}
       <header className="driver-header">
         <div className="driver-brand">
           <div className="driver-brand-icon">
@@ -568,7 +391,7 @@ export default function DriverDashboard({ user, onLogout }) {
         </div>
       </header>
 
-      {/* ========== STATS ========== */}
+      {/* ============ STATS ============ */}
       <div className="driver-stats-bar">
         <div className="driver-stat-card">
           <div className="driver-stat-icon">📦</div>
@@ -600,7 +423,7 @@ export default function DriverDashboard({ user, onLogout }) {
         </div>
       </div>
 
-      {/* ========== MAIN LAYOUT ========== */}
+      {/* ============ MAIN LAYOUT ============ */}
       <div className="driver-layout">
         {/* SIDEBAR */}
         <aside className="driver-sidebar">
@@ -688,39 +511,15 @@ export default function DriverDashboard({ user, onLogout }) {
         <main className="driver-main">
           {selectedOrder ? (
             <div className="driver-content-wrapper">
-              <MapSection
-                selectedOrder={selectedOrder}
+              {/* 🗺️ LIVE MAP — store, customer pin, driver GPS, driving route */}
+              <LiveTrackingMap
+                mode="driver"
+                order={selectedOrder}
                 myLocation={myLocation}
-                onRouteChange={setCurrentRoute}
+                height={420}
               />
 
-              {/* Turn-by-turn directions */}
-              {currentRoute && currentRoute.steps.length > 0 && (
-                <div className="directions-panel">
-                  <h3>🧭 Turn-by-Turn Directions</h3>
-                  <ol className="directions-list">
-                    {currentRoute.steps.map((step, idx) => (
-                      <li key={idx} className={`direction-step ${step.type}`}>
-                        <span className="direction-icon">
-                          {step.type === 'depart' && '🏪'}
-                          {step.type === 'arrive' && '📍'}
-                          {step.type === 'turn' && step.modifier === 'left' && '⬅️'}
-                          {step.type === 'turn' && step.modifier === 'right' && '➡️'}
-                          {step.type === 'turn' && step.modifier === 'straight' && '⬆️'}
-                          {!['depart', 'arrive', 'turn'].includes(step.type) && '🛣️'}
-                        </span>
-                        <span className="direction-text">{step.instruction}</span>
-                        <span className="direction-distance">
-                          {step.distance >= 1000
-                            ? `${(step.distance / 1000).toFixed(1)} km`
-                            : `${Math.round(step.distance)} m`}
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-              )}
-
+              {/* ACTION PANEL */}
               <div className="driver-action-panel">
                 <div className="action-header">
                   <h2>Delivery Tasks</h2>
@@ -729,13 +528,15 @@ export default function DriverDashboard({ user, onLogout }) {
                       className={`toggle-broadcast-btn ${isBroadcasting ? 'active' : ''}`}
                       onClick={() => setIsBroadcasting(!isBroadcasting)}
                     >
-                      {isBroadcasting ? '⏸ Pause Tracking' : '▶ Resume Tracking'}
+                      {isBroadcasting ? '⏸ Stop Sharing Location' : '▶ Share My Location'}
                     </button>
                   )}
                 </div>
 
-                {geocoding && (
-                  <div className="geocoding-notice">🌐 Looking up delivery location…</div>
+                {isBroadcasting && (
+                  <p style={{ fontSize: '0.75rem', color: '#94a3b8', marginBottom: '0.75rem' }}>
+                    💡 If your location isn't showing, click the 🔒 lock in your browser's address bar and allow Location.
+                  </p>
                 )}
 
                 {selectedOrder.customer?.phone && (
@@ -764,7 +565,7 @@ export default function DriverDashboard({ user, onLogout }) {
                 ) : selectedOrder.status === 'preparing' ||
                   selectedOrder.status === 'processing' ? (
                   <button className="btn-primary-full" onClick={handleStartDelivery}>
-                    🚀 Start Delivery & Broadcast Location
+                    🚀 Start Delivery & Share Location
                   </button>
                 ) : selectedOrder.status === 'out_for_delivery' ? (
                   <div className="verification-grid">

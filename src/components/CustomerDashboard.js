@@ -9,7 +9,9 @@ import {
   useBestSellers,
   useProductRatings
 } from '../hooks/useSupabase';
+import LiveTrackingMap from './LiveTrackingMap';
 import './CustomerDashboard.css';
+import './LiveTrackingMap.css';
 
 import logo from '../assets/logo.jpg';
 import gcashQR from '../assets/gcash-qr.png';
@@ -17,8 +19,6 @@ import paymayaQR from '../assets/paymaya-qr.png';
 
 // ============================================
 // DELIVERY ZONES — KIDAPAWAN CITY
-// Origin: 1of1 Coffee, Crossing Mangga, Kidapawan City
-// Fee = baseFee + (distance beyond freeKm × perKmFee)
 // ============================================
 const DELIVERY_CONFIG = {
   baseFee: 15,
@@ -28,33 +28,33 @@ const DELIVERY_CONFIG = {
 };
 
 const DELIVERY_ZONES = [
-  { id: 'mangga',    label: 'Crossing Mangga / Purok Mangga', distanceKm: 0.5 },
-  { id: 'poblacion', label: 'Poblacion (City Proper)',        distanceKm: 1.5 },
-  { id: 'nuangan',   label: 'Nuangan',                        distanceKm: 3.0 },
-  { id: 'lanao',     label: 'Lanao',                          distanceKm: 3.5 },
-  { id: 'kalasuyan', label: 'Kalasuyan',                      distanceKm: 4.0 },
-  { id: 'balindog',  label: 'Balindog',                       distanceKm: 5.0 },
-  { id: 'kalaisan',  label: 'Kalaisan',                       distanceKm: 6.0 },
-  { id: 'luvimin',   label: 'Luvimin',                        distanceKm: 7.0 },
-  { id: 'new-bohol', label: 'New Bohol',                      distanceKm: 8.0 },
-  { id: 'indangan',  label: 'Indangan',                       distanceKm: 8.5 },
-  { id: 'berada',    label: 'Berada (Birada)',                distanceKm: 9.0 },
-  { id: 'junction',  label: 'Junction',                       distanceKm: 9.5 },
-  { id: 'marbel',    label: 'Marbel (Embac)',                 distanceKm: 10.0 },
-  { id: 'benoligan', label: 'Benoligan',                      distanceKm: 10.5 },
-  { id: 'linangcob', label: 'Linangcob',                      distanceKm: 11.0 },
-  { id: 'mua-an',    label: 'Mua-an',                         distanceKm: 11.5 },
-  { id: 'balabag',   label: 'Balabag',                        distanceKm: 12.5 },
-  { id: 'amas',      label: 'Amas',                           distanceKm: 14.0 },
-  { id: 'katipunan', label: 'Katipunan',                      distanceKm: 14.5 },
-  { id: 'amazion',   label: 'Amazion',                        distanceKm: 15.0 },
-  { id: 'meochao',   label: 'Meochao',                        distanceKm: 15.5 },
-  { id: 'gayola',    label: 'Gayola',                         distanceKm: 17.0 },
-  { id: 'ginatilan', label: 'Ginatilan',                      distanceKm: 17.5 },
-  { id: 'ilomavis',  label: 'Ilomavis',                       distanceKm: 21.0 },
-  { id: 'malinan',   label: 'Malinan',                        distanceKm: 22.0 },
-  { id: 'other',     label: 'Other / Not listed (contact store)', distanceKm: null },
-  { id: 'singao', label: 'Singao', distanceKm: 6.0 },
+  { id: 'mangga',    label: 'Crossing Mangga / Purok Mangga', distanceKm: 0.5, lat: 7.0084, lng: 125.0893 },
+  { id: 'poblacion', label: 'Poblacion (City Proper)',        distanceKm: 1.5, lat: 7.0084, lng: 125.0893 },
+  { id: 'nuangan',   label: 'Nuangan',                        distanceKm: 3.0, lat: 7.0234, lng: 125.0821 },
+  { id: 'lanao',     label: 'Lanao',                          distanceKm: 3.5, lat: 7.0210, lng: 125.0780 },
+  { id: 'kalasuyan', label: 'Kalasuyan',                      distanceKm: 4.0, lat: 7.0350, lng: 125.0800 },
+  { id: 'singao',    label: 'Singao',                         distanceKm: 6.0, lat: 7.0450, lng: 125.0800 },
+  { id: 'balindog',  label: 'Balindog',                       distanceKm: 5.0, lat: 7.0200, lng: 125.0700 },
+  { id: 'kalaisan',  label: 'Kalaisan',                       distanceKm: 6.0, lat: 7.0500, lng: 125.0750 },
+  { id: 'luvimin',   label: 'Luvimin',                        distanceKm: 7.0, lat: 7.0550, lng: 125.0700 },
+  { id: 'new-bohol', label: 'New Bohol',                      distanceKm: 8.0, lat: 7.0600, lng: 125.0650 },
+  { id: 'indangan',  label: 'Indangan',                       distanceKm: 8.5, lat: 7.0650, lng: 125.0600 },
+  { id: 'berada',    label: 'Berada (Birada)',                distanceKm: 9.0, lat: 7.0700, lng: 125.0550 },
+  { id: 'junction',  label: 'Junction',                       distanceKm: 9.5, lat: 7.0750, lng: 125.0500 },
+  { id: 'marbel',    label: 'Marbel (Embac)',                 distanceKm: 10.0, lat: 7.0800, lng: 125.0450 },
+  { id: 'benoligan', label: 'Benoligan',                      distanceKm: 10.5, lat: 7.0850, lng: 125.0400 },
+  { id: 'linangcob', label: 'Linangcob',                      distanceKm: 11.0, lat: 7.0900, lng: 125.0350 },
+  { id: 'mua-an',    label: 'Mua-an',                         distanceKm: 11.5, lat: 7.0950, lng: 125.0300 },
+  { id: 'balabag',   label: 'Balabag',                        distanceKm: 12.5, lat: 7.1000, lng: 125.0250 },
+  { id: 'amas',      label: 'Amas',                           distanceKm: 14.0, lat: 7.1100, lng: 125.0200 },
+  { id: 'katipunan', label: 'Katipunan',                      distanceKm: 14.5, lat: 7.1150, lng: 125.0150 },
+  { id: 'amazion',   label: 'Amazion',                        distanceKm: 15.0, lat: 7.1200, lng: 125.0100 },
+  { id: 'meochao',   label: 'Meochao',                        distanceKm: 15.5, lat: 7.1250, lng: 125.0050 },
+  { id: 'gayola',    label: 'Gayola',                         distanceKm: 17.0, lat: 7.1300, lng: 125.0000 },
+  { id: 'ginatilan', label: 'Ginatilan',                      distanceKm: 17.5, lat: 7.1350, lng: 124.9950 },
+  { id: 'ilomavis',  label: 'Ilomavis',                       distanceKm: 21.0, lat: 7.1500, lng: 124.9800 },
+  { id: 'malinan',   label: 'Malinan',                        distanceKm: 22.0, lat: 7.1550, lng: 124.9750 },
+  { id: 'other',     label: 'Other / Not listed (contact store)', distanceKm: null, lat: null, lng: null },
 ];
 
 const computeZoneFee = (zone) => {
@@ -67,131 +67,45 @@ const computeZoneFee = (zone) => {
 // ============================================
 // ICONS
 // ============================================
-const ShoppingCartIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/>
-    <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>
-  </svg>
-);
+const ShoppingCartIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>);
 
-const TrashIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
-    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
-  </svg>
-);
+const TrashIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>);
 
-const LogOutIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-    <polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
-  </svg>
-);
+const LogOutIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>);
 
-const OrdersIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/>
-    <line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/>
-  </svg>
-);
+const OrdersIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/></svg>);
 
-const UserIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
-  </svg>
-);
+const UserIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>);
 
-const SaveIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
-    <polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
-  </svg>
-);
+const SaveIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>);
 
-const EditIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-  </svg>
-);
+const EditIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>);
 
-const CoffeeIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M18 8h1a4 4 0 0 1 0 8h-1"/>
-    <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/>
-    <line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/>
-  </svg>
-);
+const CoffeeIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>);
 
-const WarningIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-    <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
-  </svg>
-);
+const WarningIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>);
 
-const XCircleIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>
-  </svg>
-);
+const XCircleIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>);
 
-const UploadIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-    <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
-  </svg>
-);
+const UploadIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>);
 
-const MinusIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="5" y1="12" x2="19" y2="12"/>
-  </svg>
-);
+const MinusIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>);
 
-const PlusIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-  </svg>
-);
+const PlusIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>);
 
-const InfoIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
-  </svg>
-);
+const InfoIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>);
 
-const ReceiptIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1z"/>
-    <path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/>
-  </svg>
-);
+const ReceiptIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>);
 
-const EyeIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
-  </svg>
-);
+const EyeIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>);
 
-const DownloadIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-    <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
-  </svg>
-);
+const DownloadIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>);
 
-const GCashIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>
-  </svg>
-);
+const GCashIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>);
 
-const PayMayaIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/>
-  </svg>
-);
+const PayMayaIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/></svg>);
+
+const TruckIcon = () => (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>);
 
 // ============================================
 // RATING STARS
@@ -462,27 +376,14 @@ function LocationAutocomplete({ value, onChange, zones, computeZoneFee }) {
     <div className="location-autocomplete" ref={wrapRef}>
       <div className="ac-input-wrapper">
         <span className="ac-search-icon">🔍</span>
-        <input
-          type="text"
-          className="delivery-input ac-input"
-          placeholder="Type your barangay..."
+        <input type="text" className="delivery-input ac-input" placeholder="Type your barangay..."
           value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setOpen(true);
-            setHighlightIdx(0);
-            if (!e.target.value) onChange('');
-          }}
+          onChange={(e) => { setQuery(e.target.value); setOpen(true); setHighlightIdx(0); if (!e.target.value) onChange(''); }}
           onFocus={() => setOpen(true)}
           onKeyDown={handleKeyDown}
-          autoComplete="off"
-        />
-        {query && (
-          <button type="button" className="ac-clear-btn"
-            onClick={() => { setQuery(''); onChange(''); setOpen(true); }} title="Clear">×</button>
-        )}
+          autoComplete="off" />
+        {query && (<button type="button" className="ac-clear-btn" onClick={() => { setQuery(''); onChange(''); setOpen(true); }} title="Clear">×</button>)}
       </div>
-
       {open && (
         <div className="ac-dropdown">
           {filtered.length === 0 ? (
@@ -517,9 +418,11 @@ function CustomerDashboard({ user, onLogout }) {
   const [orderType, setOrderType] = useState('dine-in');
   const [paymentMethod, setPaymentMethod] = useState('gcash');
 
-  // ---- Delivery state ----
+  // Delivery state
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [deliveryZoneId, setDeliveryZoneId] = useState('');
+  const [deliveryLat, setDeliveryLat] = useState(null);
+  const [deliveryLng, setDeliveryLng] = useState(null);
 
   const [gcashProof, setGcashProof] = useState(null);
   const [gcashProofPreview, setGcashProofPreview] = useState(null);
@@ -574,12 +477,23 @@ function CustomerDashboard({ user, onLogout }) {
     };
   }, [gcashProofPreview]);
 
+  // Poll active deliveries for live driver location
+  useEffect(() => {
+    const active = orders.filter(o => o.order_type === 'delivery' && ['preparing', 'processing', 'out_for_delivery'].includes(o.status));
+    if (active.length === 0) return;
+    const interval = setInterval(() => {
+      if (typeof refreshOrders === 'function') refreshOrders();
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [orders, refreshOrders]);
+
   const menuCounts = useMemo(() => {
     const counts = { all: menuItems.length };
     categories.forEach(cat => { counts[cat.slug] = menuItems.filter(i => i.category_id === cat.id).length; });
     return counts;
   }, [menuItems, categories]);
 
+  // File handlers
   const handleGcashProofSelect = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -647,6 +561,7 @@ function CustomerDashboard({ user, onLogout }) {
     }
   };
 
+  // Cart operations
   const addToCart = (item) => {
     setError(null);
     const existing = cart.find(cartItem => cartItem.id === item.id);
@@ -743,16 +658,17 @@ function CustomerDashboard({ user, onLogout }) {
 
   const selectedZone = DELIVERY_ZONES.find(z => z.id === deliveryZoneId) || null;
 
+  // Delivery fee — prefer pinned GPS + selectedZone coords
   const computedDeliveryFee = useMemo(() => {
     if (orderType !== 'delivery') return 0;
-    if (!selectedZone) return null;
-    if (selectedZone.distanceKm === null) return null;
+    const zone = selectedZone;
+    if (!zone) return null;
+    if (zone.distanceKm === null) return null;
     if (cartTotal >= DELIVERY_CONFIG.freeDeliveryThreshold) return 0;
-    return computeZoneFee(selectedZone);
+    return computeZoneFee(zone);
   }, [orderType, selectedZone, cartTotal]);
 
-  const effectiveDeliveryFee =
-    orderType === 'delivery' && computedDeliveryFee !== null ? computedDeliveryFee : 0;
+  const effectiveDeliveryFee = orderType === 'delivery' && computedDeliveryFee !== null ? computedDeliveryFee : 0;
   const grandTotal = cartTotal + effectiveDeliveryFee;
 
   const uploadProofImage = async (file) => {
@@ -771,8 +687,8 @@ function CustomerDashboard({ user, onLogout }) {
     if (orderType === 'delivery') {
       if (!deliveryAddress.trim()) { alert('Please enter your delivery address.'); return; }
       if (!selectedZone) { alert('Please select your barangay / zone for delivery.'); return; }
-      if (selectedZone.distanceKm === null) {
-        alert('Your area is not yet in our delivery list. Please contact the store directly.');
+      if (selectedZone.distanceKm === null && !deliveryLat && !deliveryLng) {
+        alert('Your area is not yet in our delivery list. Please pin your location on the map or contact the store.');
         return;
       }
     }
@@ -780,7 +696,7 @@ function CustomerDashboard({ user, onLogout }) {
     const itemSummary = cart.map(item => `• ${item.qty}x ${item.name} — ₱${(item.price * item.qty).toFixed(2)}`).join('\n');
     const typeLabel = orderType === 'takeout' ? '📦 Takeout' : orderType === 'delivery' ? '🛵 Delivery' : '🍽️ Dine In';
     const deliveryLine = orderType === 'delivery'
-      ? `Delivery Fee: ${effectiveDeliveryFee === 0 ? 'FREE' : `₱${effectiveDeliveryFee.toFixed(2)}`}\nZone: ${selectedZone?.label || '—'}\nAddress: ${deliveryAddress}\n`
+      ? `Delivery Fee: ${effectiveDeliveryFee === 0 ? 'FREE' : `₱${effectiveDeliveryFee.toFixed(2)}`}\nZone: ${selectedZone?.label || '—'}\nAddress: ${deliveryAddress}${deliveryLat ? `\nPin: ${deliveryLat.toFixed(5)}, ${deliveryLng.toFixed(5)}` : ''}\n`
       : '';
 
     openConfirm({
@@ -800,6 +716,10 @@ function CustomerDashboard({ user, onLogout }) {
             setOrderLoading(false); return;
           }
 
+          // Use pinned coords first, then fall back to zone's built-in coords
+          const finalLat = deliveryLat ?? selectedZone?.lat ?? null;
+          const finalLng = deliveryLng ?? selectedZone?.lng ?? null;
+
           const orderData = {
             customer_id: user.id,
             status: 'pending',
@@ -810,6 +730,9 @@ function CustomerDashboard({ user, onLogout }) {
             delivery_fee: effectiveDeliveryFee,
             delivery_address: orderType === 'delivery' ? deliveryAddress.trim() : null,
             delivery_zone: orderType === 'delivery' ? (selectedZone?.label || null) : null,
+            delivery_lat: orderType === 'delivery' ? finalLat : null,
+            delivery_lng: orderType === 'delivery' ? finalLng : null,
+            delivery_pinned_at: orderType === 'delivery' && deliveryLat ? new Date().toISOString() : null,
             proof_image_url: proofImageUrl
           };
 
@@ -848,7 +771,8 @@ function CustomerDashboard({ user, onLogout }) {
           }
 
           setCart([]); clearProof();
-          setDeliveryAddress(''); setDeliveryZoneId(''); setOrderType('dine-in');
+          setDeliveryAddress(''); setDeliveryZoneId(''); setDeliveryLat(null); setDeliveryLng(null);
+          setOrderType('dine-in');
           await refreshOrders();
           setActiveTab('orders');
           closeConfirm();
@@ -949,13 +873,10 @@ function CustomerDashboard({ user, onLogout }) {
       </div>
     );
   }
-
     return (
     <div className="customer-dashboard">
       {cartNotification && (
-        <div className="cart-notification">
-          <span className="notification-icon">✅</span>{cartNotification}
-        </div>
+        <div className="cart-notification"><span className="notification-icon">✅</span>{cartNotification}</div>
       )}
 
       <header className="dashboard-header">
@@ -1000,6 +921,7 @@ function CustomerDashboard({ user, onLogout }) {
         </div>
       )}
 
+      {/* ============ MENU TAB ============ */}
       {activeTab === 'menu' && (
         <div className="menu-view">
           <div className="menu-header-section">
@@ -1112,6 +1034,7 @@ function CustomerDashboard({ user, onLogout }) {
         </div>
       )}
 
+      {/* ============ CART TAB ============ */}
       {activeTab === 'cart' && (
         <div className="cart-view">
           <div className="cart-container">
@@ -1162,11 +1085,11 @@ function CustomerDashboard({ user, onLogout }) {
                   <label>Order Type</label>
                   <div className="order-type-options">
                     <button className={`order-type-btn ${orderType === 'dine-in' ? 'active' : ''}`}
-                      onClick={() => { setOrderType('dine-in'); setDeliveryAddress(''); setDeliveryZoneId(''); }}>
+                      onClick={() => { setOrderType('dine-in'); setDeliveryAddress(''); setDeliveryZoneId(''); setDeliveryLat(null); setDeliveryLng(null); }}>
                       🍽️ Dine In
                     </button>
                     <button className={`order-type-btn ${orderType === 'takeout' ? 'active' : ''}`}
-                      onClick={() => { setOrderType('takeout'); setDeliveryAddress(''); setDeliveryZoneId(''); }}>
+                      onClick={() => { setOrderType('takeout'); setDeliveryAddress(''); setDeliveryZoneId(''); setDeliveryLat(null); setDeliveryLng(null); }}>
                       📦 Takeout
                     </button>
                     <button className={`order-type-btn ${orderType === 'delivery' ? 'active' : ''}`}
@@ -1182,13 +1105,9 @@ function CustomerDashboard({ user, onLogout }) {
                     <label>Delivery Details</label>
 
                     <div className="form-group">
-                      <input
-                        type="text"
-                        placeholder="Delivery address (house #, street, purok)"
-                        value={deliveryAddress}
-                        onChange={(e) => setDeliveryAddress(e.target.value)}
-                        className="delivery-input"
-                      />
+                      <input type="text" placeholder="Delivery address (house #, street, purok)"
+                        value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)}
+                        className="delivery-input" />
                     </div>
 
                     <div className="form-group">
@@ -1200,10 +1119,36 @@ function CustomerDashboard({ user, onLogout }) {
                       />
                     </div>
 
+                    {/* 🗺️ PIN LOCATION MAP */}
+                    <div className="form-group">
+                      <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span>📍 Pin Your Location</span>
+                        {deliveryLat && deliveryLng && (
+                          <span style={{ fontSize: '0.72rem', color: '#34d399', fontWeight: 600 }}>
+                            ✓ Set ({deliveryLat.toFixed(4)}, {deliveryLng.toFixed(4)})
+                          </span>
+                        )}
+                      </label>
+<LiveTrackingMap
+  mode="customer"
+  order={{ delivery_lat: deliveryLat, delivery_lng: deliveryLng }}
+  showPinButton
+  onPinLocation={(lat, lng) => {
+    console.log('✅ Pin dropped at:', lat, lng); // ← remove after testing
+    setDeliveryLat(lat);
+    setDeliveryLng(lng);
+  }}
+  height={340}
+/>
+                      <p style={{ fontSize: '0.75rem', color: '#6b7280', marginTop: '0.4rem' }}>
+                        💡 Click <strong>Pin My Location</strong>, then tap on the map to drop a pin. This helps the rider find you faster.
+                      </p>
+                    </div>
+
                     {selectedZone && (
                       selectedZone.distanceKm === null ? (
                         <p className="delivery-warning">
-                          ⚠️ Your area isn't in our list yet. Please contact the store to arrange delivery.
+                          ⚠️ Your area isn't in our list yet. Please pin your location above OR contact the store.
                         </p>
                       ) : (
                         <div className="delivery-fee-preview">
@@ -1213,9 +1158,7 @@ function CustomerDashboard({ user, onLogout }) {
                               <span className="delivery-free-tag"> · FREE (₱{DELIVERY_CONFIG.freeDeliveryThreshold}+ order)</span>
                             )}
                           </span>
-                          <strong>
-                            {effectiveDeliveryFee === 0 ? 'FREE' : `₱${effectiveDeliveryFee.toFixed(2)}`}
-                          </strong>
+                          <strong>{effectiveDeliveryFee === 0 ? 'FREE' : `₱${effectiveDeliveryFee.toFixed(2)}`}</strong>
                         </div>
                       )
                     )}
@@ -1295,21 +1238,11 @@ function CustomerDashboard({ user, onLogout }) {
                           ) : ocrResult.text ? (
                             <>
                               <div className="payment-ocr-fields">
-                                <div>
-                                  <span>Detected amount</span>
-                                  <strong>
-                                    {ocrResult.amount !== null
-                                      ? `₱${ocrResult.amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                                      : 'Not detected'}
-                                  </strong>
-                                </div>
-                                <div>
-                                  <span>Reference / transaction no.</span>
-                                  <strong>{ocrResult.reference || 'Not detected'}</strong>
-                                </div>
+                                <div><span>Detected amount</span><strong>{ocrResult.amount !== null ? `₱${ocrResult.amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'Not detected'}</strong></div>
+                                <div><span>Reference</span><strong>{ocrResult.reference || 'Not detected'}</strong></div>
                                 <div><span>Sender</span><strong>{ocrResult.accountNumber || 'Not detected'}</strong></div>
-                                <div><span>Transaction date</span><strong>{ocrResult.transactionDate || 'Not detected'}</strong></div>
-                                <div><span>Transaction time</span><strong>{ocrResult.transactionTime || 'Not detected'}</strong></div>
+                                <div><span>Date</span><strong>{ocrResult.transactionDate || 'Not detected'}</strong></div>
+                                <div><span>Time</span><strong>{ocrResult.transactionTime || 'Not detected'}</strong></div>
                               </div>
                               {ocrResult.amount !== null && Math.abs(ocrResult.amount - Number(grandTotal)) > 0.009 && (
                                 <p className="payment-ocr-warning">
@@ -1352,9 +1285,7 @@ function CustomerDashboard({ user, onLogout }) {
                 <button className={`checkout-btn ${!gcashProof ? 'disabled' : ''}`}
                   disabled={cart.length === 0 || !gcashProof || orderLoading}
                   onClick={handleCheckout}>
-                  {orderLoading ? (
-                    <span className="btn-loading"><span className="btn-spinner"></span>Processing...</span>
-                  ) : 'Place Order'}
+                  {orderLoading ? (<span className="btn-loading"><span className="btn-spinner"></span>Processing...</span>) : 'Place Order'}
                 </button>
 
                 {!gcashProof && (<p className="checkout-hint">ⓘ Please upload your proof of payment to enable checkout.</p>)}
@@ -1364,6 +1295,7 @@ function CustomerDashboard({ user, onLogout }) {
         </div>
       )}
 
+      {/* ============ ORDERS TAB ============ */}
       {activeTab === 'orders' && (
         <div className="orders-view">
           <div className="orders-header">
@@ -1387,6 +1319,9 @@ function CustomerDashboard({ user, onLogout }) {
                 const paymentInfo = getPaymentStatusInfo(order.payment_status);
                 const isExpanded = expandedOrder === order.id;
                 const itemCount = order.order_items?.reduce((sum, i) => sum + i.quantity, 0) || 0;
+                const isActiveDelivery = order.order_type === 'delivery' &&
+                  ['preparing', 'processing', 'out_for_delivery'].includes(order.status);
+
                 return (
                   <div key={order.id} className={`order-card ${isExpanded ? 'expanded' : ''}`}>
                     <div className="order-header">
@@ -1409,6 +1344,7 @@ function CustomerDashboard({ user, onLogout }) {
                           {order.status === 'completed' && '✅ Completed'}
                           {order.status === 'cancelled' && '❌ Cancelled'}
                           {order.status === 'declined' && '🚫 Declined'}
+                          {order.status === 'out_for_delivery' && '🛵 Out for Delivery'}
                         </span>
                       </div>
                     </div>
@@ -1434,6 +1370,27 @@ function CustomerDashboard({ user, onLogout }) {
                         )}
                       </div>
                     </div>
+
+                    {/* LIVE TRACKING MINI MAP */}
+                    {isActiveDelivery && (
+                      <div className="order-live-map" style={{ marginTop: '0.75rem' }}>
+                        <LiveTrackingMap
+                          mode="customer"
+                          order={order}
+                          height={220}
+                        />
+                        {order.driver_current_lat && order.driver_last_ping && (
+                          <p style={{ fontSize: '0.72rem', color: '#34d399', marginTop: '0.35rem' }}>
+                            🛵 Driver last updated: {new Date(order.driver_last_ping).toLocaleTimeString()}
+                          </p>
+                        )}
+                        {!order.driver_current_lat && order.status === 'out_for_delivery' && (
+                          <p style={{ fontSize: '0.72rem', color: '#fbbf24', marginTop: '0.35rem' }}>
+                            ⏳ Waiting for driver location…
+                          </p>
+                        )}
+                      </div>
+                    )}
 
                     <button className="toggle-details-btn" onClick={() => setExpandedOrder(isExpanded ? null : order.id)}>
                       <InfoIcon />{isExpanded ? 'Hide Details' : 'View Full Details'}
@@ -1499,6 +1456,12 @@ function CustomerDashboard({ user, onLogout }) {
                                   <span className="detail-info-label">Delivery Fee</span>
                                   <span className="detail-info-value">₱{Number(order.delivery_fee || 0).toFixed(2)}</span>
                                 </div>
+                                {order.driver_name && (
+                                  <div className="detail-info-row">
+                                    <span className="detail-info-label">Driver</span>
+                                    <span className="detail-info-value">🛵 {order.driver_name}</span>
+                                  </div>
+                                )}
                               </>
                             )}
                             <div className="detail-info-row">
@@ -1513,6 +1476,14 @@ function CustomerDashboard({ user, onLogout }) {
                             </div>
                           </div>
                         </div>
+
+                        {/* FULL LIVE MAP */}
+                        {order.order_type === 'delivery' && (
+                          <div className="detail-block">
+                            <h4 className="detail-block-title">🗺️ Live Tracking</h4>
+                            <LiveTrackingMap mode="customer" order={order} height={340} />
+                          </div>
+                        )}
 
                         {order.proof_image_url && (
                           <div className="detail-block">
@@ -1573,6 +1544,7 @@ function CustomerDashboard({ user, onLogout }) {
         </div>
       )}
 
+      {/* ============ PROFILE TAB ============ */}
       {activeTab === 'profile' && (
         <div className="profile-view">
           <div className="profile-container">
@@ -1627,21 +1599,10 @@ function CustomerDashboard({ user, onLogout }) {
               <div className="profile-card">
                 <div className="profile-card-header"><h3><span className="card-icon">🔒</span> Change Password</h3></div>
                 <form onSubmit={handlePasswordUpdate} className="profile-form">
-                  <div className="form-group">
-                    <label>Current Password</label>
-                    <input type="password" value={passwordData.currentPassword} onChange={(e) => setPasswordData({ ...passwordData, currentPassword: e.target.value })} required />
-                  </div>
-                  <div className="form-group">
-                    <label>New Password</label>
-                    <input type="password" value={passwordData.newPassword} onChange={(e) => setPasswordData({ ...passwordData, newPassword: e.target.value })} required minLength={6} />
-                  </div>
-                  <div className="form-group">
-                    <label>Confirm New Password</label>
-                    <input type="password" value={passwordData.confirmPassword} onChange={(e) => setPasswordData({ ...passwordData, confirmPassword: e.target.value })} required minLength={6} />
-                  </div>
-                  <button type="submit" className="btn-save-password" disabled={profileLoading}>
-                    {profileLoading ? 'Updating...' : 'Update Password'}
-                  </button>
+                  <div className="form-group"><label>Current Password</label><input type="password" value={passwordData.currentPassword} onChange={(e) => setPasswordData({ ...passwordData, currentPassword: e.target.value })} required /></div>
+                  <div className="form-group"><label>New Password</label><input type="password" value={passwordData.newPassword} onChange={(e) => setPasswordData({ ...passwordData, newPassword: e.target.value })} required minLength={6} /></div>
+                  <div className="form-group"><label>Confirm New Password</label><input type="password" value={passwordData.confirmPassword} onChange={(e) => setPasswordData({ ...passwordData, confirmPassword: e.target.value })} required minLength={6} /></div>
+                  <button type="submit" className="btn-save-password" disabled={profileLoading}>{profileLoading ? 'Updating...' : 'Update Password'}</button>
                 </form>
               </div>
             </div>

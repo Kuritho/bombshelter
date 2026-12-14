@@ -1,0 +1,115 @@
+/* src/components/LiveTrackingMap.css */
+.live-tracking-wrapper {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.pin-mode-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  background: rgba(251, 191, 36, 0.95);
+  color: #78350f;
+  padding: 0.6rem 1.2rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  white-space: nowrap;
+}
+
+.map-controls {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1000;
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.map-control-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.55rem 1rem;
+  border-radius: 8px;
+  border: none;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.map-control-btn.primary {
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  color: #fff;
+}
+
+.map-control-btn.success {
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #fff;
+}
+
+.map-control-btn.cancel {
+  background: rgba(148, 163, 184, 0.9);
+  color: #fff;
+}
+
+.map-control-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.map-control-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.map-route-info {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 1000;
+  background: rgba(15, 23, 42, 0.95);
+  color: #f8fafc;
+  padding: 0.5rem 0.9rem;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  border: 1px solid rgba(59, 130, 246, 0.4);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
+}
+
+.map-route-info strong {
+  color: #34d399;
+}
+
+.map-route-sep {
+  color: #64748b;
+  margin: 0 0.35rem;
+}
+
+.map-route-loading {
+  color: #94a3b8;
+  font-size: 0.72rem;
+}
+
+.leaflet-container {
+  background: #1e293b !important;
+}
+
+.temp-pin-icon {
+  background: transparent !important;
+  border: none !important;
+}
+
+/* Make map cursor consistent */
+.live-tracking-wrapper .leaflet-container.pin-mode {
+  cursor: crosshair !important;
+}
